@@ -14,6 +14,16 @@ With `autopilot` on (the default), Critter reacts without any extra code:
 - Losing the connection and getting it back
 - Error alerts your app shows ("Couldn't save", "Incorrect password"). Confirmations like "Delete this?" are left alone.
 
+Want less? Pick what it reacts to:
+
+```swift
+Critter.start(.init(mascotID: "your-mascot-id", autopilot: .minimal))          // typing and the connection only
+Critter.start(.init(mascotID: "your-mascot-id", autopilot: [.typing, .welcome])) // just these
+Critter.start(.init(mascotID: "your-mascot-id", autopilot: false))               // nothing; you call every reaction
+```
+
+Leave it on everything and you can flip these switches on your My mascot page instead, no app update needed.
+
 For everything else (a form field that needs fixing, a purchase, a streak), it's one line, like `Critter.point(at: emailField, say: "That email looks off.")`.
 
 Make your mascot at [critterkit.com](https://www.critterkit.com), then copy its id.
