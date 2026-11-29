@@ -2,6 +2,20 @@
 
 An animated mascot that lives on top of your iPhone app and reacts to what's happening: it watches people type, cheers when things work, looks worried when they don't, and walks over to point at things. Works with SwiftUI and UIKit on iOS 15 or later.
 
+## What it notices on its own
+
+With `autopilot` on (the default), Critter reacts without any extra code:
+
+- Typing in any text field: its eyes follow the caret
+- Password fields: it covers its eyes
+- The keyboard: it hops on top so it stays in view
+- Coming back to the app after a while: it waves
+- Screenshots: it poses
+- Losing the connection and getting it back
+- Error alerts your app shows ("Couldn't save", "Incorrect password"). Confirmations like "Delete this?" are left alone.
+
+For everything else (a form field that needs fixing, a purchase, a streak), it's one line, like `Critter.point(at: emailField, say: "That email looks off.")`.
+
 Make your mascot at [critterkit.com](https://www.critterkit.com), then copy its id.
 
 ## Install

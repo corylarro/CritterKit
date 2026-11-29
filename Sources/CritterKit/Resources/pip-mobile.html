@@ -338,6 +338,8 @@ class Mascot{
       if(Math.random()<.12)this.hop(110)}
     if(this.sleepAfter&&this.state==='idle'&&!this.focusEl&&!this.coverOn&&!(this.bubble&&this.bubble.classList.contains('show'))&&now-this.lastAct>this.sleepAfter)this._enter('sleeping','auto')}
   _frame(now){
+    // Battery: when nothing is happening (idle or asleep, no particles, not hopping or walking) draw every third frame (~20fps), and skip drawing while scrolled out of view
+    if(this.paused||((this._fi=((this._fi||0)+1)%3)!==0&&(this.state==='idle'||this.state==='sleeping')&&!this.parts.length&&!this.jumpY&&now-(this.lastAct||0)>1200&&now-(this._movingAt||0)>600)){this._raf=requestAnimationFrame(this._frame.bind(this));return}
     const dt=Math.min((now-this._last)/1000,.05);this._last=now;this.t+=dt;const t=this.t,g=this.g,E=this.E;
     const S=STATES[this.state],tg=Object.assign({},BASE,S),sleeping=this.state==='sleeping',cover=this.coverOn&&!sleeping;
     if(cover)Object.assign(tg,{curve:this.peekOn?.75:.35,blush:.95,browY:-3});
@@ -654,9 +656,12 @@ class PaintRig{
   growPop(k=1.38,ms=900){this.grow.t=RM<1?1.1:k;setTimeout(()=>{this.grow.t=1},ms);return ms+300}
   fade(on){this.fadeV=on?1:0}
   // Custom poses: extra full-body paintings shown in place of the body for a moment (made on the mascot's page).
-  addPose(name,canvas,canvas2){(this.poses||(this.poses={}))[name]=canvas;(this.poses2||(this.poses2={}))[name]=canvas2||null}
+  addPose(name,canvas,canvas2,opt){(this.poses||(this.poses={}))[name]=canvas;(this.poses2||(this.poses2={}))[name]=canvas2||null;
+    // a short move: 3-4 frames in order, played once (holding the last) or looped; air marks frames where it's off the ground
+    const more=(opt&&opt.more||[]).filter(Boolean);(this.poseTrick||(this.poseTrick={}))[name]=opt&&opt.trick&&opt.prop?{trick:opt.trick,prop:opt.prop,cx:opt.cx||.5,foot:opt.foot||.98,bw:opt.bw||.8,pace:Math.max(.5,Math.min(2.5,Number(opt.pace)||1))}:null;
+    (this.poseSeq||(this.poseSeq={}))[name]=canvas2&&(more.length||opt&&(opt.once||(opt.air||[]).some(Boolean)))?{frames:[canvas,canvas2,...more],once:!!opt.once,air:(opt.air||[]).map(Boolean),pace:Math.max(.5,Math.min(2.5,Number(opt.pace)||1))}:null}
   pose(name,ms=2600){if((!this.poses||!this.poses[name])&&this._posePending&&this._posePending[name]){this._posePending[name].then(()=>this.pose(name,ms));return ms}   // still downloading: play it when it arrives
-    if(!this.poses||!this.poses[name])return 0;this.poseNow={name,until:performance.now()+ms};this.squash.v-=2.2*RM;this.lastAct=performance.now();this.emote('spark',4);
+    if(!this.poses||!this.poses[name])return 0;this._pnName=null;this.poseNow={name,until:performance.now()+ms};this.squash.v-=2.2*RM;this.lastAct=performance.now();this.emote('spark',4);
     clearTimeout(this._poseT);this._poseT=setTimeout(()=>{this.squash.v-=1.6*RM},ms);return ms}
   prop(ch,ms=2600){this.props=[{ch:String(ch||'').slice(0,4),t0:performance.now(),ms}];return ms}
   _fxNow(now){let rot=0,turn=1,dx=0;this.fx=this.fx.filter(f=>{const p=clamp((now-f.t0)/f.ms,0,1),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
@@ -676,6 +681,8 @@ class PaintRig{
     if(this.state==='idle'&&!this.focusEl&&now>this.idleLook&&now-this.lastPointer>3500&&now>this.nextGlance){this.look=[(Math.random()-.5)*1.4,(Math.random()-.5)*.8];this.nextGlance=now+1800+Math.random()*2500}
     if(this.base&&this.sleepAfter&&this.state==='idle'&&!this.cover&&!this.focusEl&&!(this.bubble&&this.bubble.classList.contains('show'))&&now-this.lastAct>this.sleepAfter)this._enter('sleeping')}
   _frame(now){
+    // Battery: when nothing is happening (idle or asleep, no particles, not hopping or walking) draw every third frame (~20fps), and skip drawing while scrolled out of view
+    if(this.paused||((this._fi=((this._fi||0)+1)%3)!==0&&(this.state==='idle'||this.state==='sleeping')&&!this.parts.length&&!this.jumpY&&now-(this.lastAct||0)>1200&&now-(this._movingAt||0)>600)){this._raf=requestAnimationFrame(this._frame.bind(this));return}
     const dt=Math.min((now-this._last)/1000,.05);this._last=now;this.t+=dt;const t=this.t,S=STATES[this.state]||{};
     const P0=this.patches||{};for(const k of ['happy','worried','surprised','confused'])this.s[k].t=S[k]||0;
     if(this.state==='confused'&&!P0.confused)this.s.worried.t=.5;
@@ -716,8 +723,29 @@ class PaintRig{
     const wantWave=!posed&&!pointing&&this.state==='wave'&&!!FF.waveA;
     this._waveK=!FF.waveA||posed||pointing?0:wvK+((wantWave?1:0)-wvK)*Math.min(1,dt*11);   // ease in and out of the wave
     const wk=this._waveK,waving=wk>.03;
+    if(pn!==this._pnName){this._pnName=pn;this._pnT0=pnow}
+    const SQ=posed&&this.poseSeq&&this.poseSeq[pn];
+    const TR=posed&&this.poseTrick&&this.poseTrick[pn];
     if(posed){const L=this.base.canvas.width,R=posed.width/L,P2=this.poses2&&this.poses2[pn],ox=-(R-1)/2*L,oy=-(R-1)*L;
-      if(!P2)ctx.drawImage(posed,ox,oy);
+      if(TR){// a board trick, all in code: crouch, pop, the board does its thing in the air, catch, land, then ride
+        const k=TR.pace,e=(pnow-this._pnT0)/k,cr=230,air=560,ld=240,a0=cr,a1=cr+air,B=TR.prop;
+        let hop=0,sq=1,flip=0,tilt=0,gap=0;
+        if(e<a0)sq=1-.09*Math.sin(Math.PI*e/a0)*RM;
+        else if(e<a1){const u=(e-a0)/air,v=clamp((u-.12)/.62,0,1),ev=v*v*(3-2*v);hop=Math.sin(Math.PI*u)*L*.42*RM;gap=Math.sin(Math.PI*v)*L*.06;
+          if(TR.trick==='kickflip'||TR.trick==='shuvit')flip=ev*Math.PI*2;else if(TR.trick==='ollie')tilt=-Math.sin(Math.PI*Math.min(1,u*1.6))*16;}
+        else if(e<a1+ld)sq=1-.11*Math.sin(Math.PI*(e-a1)/ld)*RM;
+        const bw=L*TR.bw*1.2,bh=bw*B.height/B.width,cx=L*TR.cx,foot=L*TR.foot,lift=bh*.72;
+        ctx.save();ctx.translate(cx,foot-bh/2-hop+gap);ctx.rotate(tilt*Math.PI/180);
+        if(TR.trick==='kickflip')ctx.scale(1,Math.cos(flip)||.001);else if(TR.trick==='shuvit')ctx.scale(Math.cos(flip)||.001,1);
+        ctx.drawImage(B,-bw/2,-bh/2,bw,bh);ctx.restore();
+        ctx.save();ctx.translate(cx,foot-lift-hop);ctx.scale(1+(1-sq)*.6,sq);ctx.translate(-cx,-foot);ctx.drawImage(posed,ox,oy);ctx.restore()}
+      else if(SQ){const n=SQ.frames.length,k=SQ.pace||1,D=SQ.once?[520*k,...Array(n-2).fill(340*k),1e9]:Array(n).fill(380*k),cyc=D.reduce((a,b)=>a+b,0);
+        let e=pnow-this._pnT0;if(!SQ.once)e%=cyc;let i=0,t0=0;while(i<n-1&&e>=t0+D[i]){t0+=D[i];i++}
+        // one smooth arc across the run of airborne frames
+        let hop=0,a0=-1,a1=-1,acc=0;for(let j=0;j<n;j++){if(SQ.air[j]){if(a0<0)a0=acc;a1=acc+Math.min(D[j],600*k)}acc+=D[j]}
+        if(a0>=0&&e>=a0&&e<=a1)hop=Math.sin(Math.PI*(e-a0)/(a1-a0))*L*.32*RM;
+        ctx.drawImage(SQ.frames[i],ox,oy-hop)}
+      else if(!P2)ctx.drawImage(posed,ox,oy);
       else{const p=(t*1.25)%1,e=x=>x*x*(3-2*x),bw=p<.42?0:p<.5?e((p-.42)/.08):p<.92?1:1-e((p-.92)/.08),a0=ctx.globalAlpha;
         if(bw<1){ctx.globalAlpha=a0*(1-bw*bw*bw);ctx.drawImage(posed,ox,oy)}if(bw>0){ctx.globalAlpha=a0*bw;ctx.drawImage(P2,ox,oy)}ctx.globalAlpha=a0}}
     else if(pointing){const fr=FF['point'+this.pointSide];ctx.drawImage(fr.canvas,-fr.off.dx,-fr.off.dy)}
@@ -865,6 +893,10 @@ function refineFace(frames,face,names){
 // Some environments (like the iOS simulator) can't decode WebP; the mobile core sets PIP_IMAGE_FORMAT='png' there
 function blankFrame(fr){const b=fr.bbox,c=fr.canvas.getContext('2d',{willReadFrequently:true}),y=Math.round(b.y+b.h*.5),d=c.getImageData(Math.round(b.x),y,Math.max(1,Math.round(b.w)),1).data;for(let i=3;i<d.length;i+=4)if(d[i]>10)return false;return true}
 function imgURL(u){const f=typeof window!=='undefined'&&window.PIP_IMAGE_FORMAT;return f&&/\/api\/mascot\?/.test(u)?u+'&fmt='+f:u}
+// where the mascot stands in its frame, as fractions, so a board can go under its feet
+function trickBox(data){const m=data&&data.atlasMeta,b=m&&m.boxes&&m.boxes[0];return b?{cx:(b.x+b.w/2)/m.size,foot:(b.y+b.h)/m.size,bw:b.w/m.size}:{}}
+// the board picture, cut down to just the board
+function propCanvas(img){const k=keyOut(img),b=k.bbox,c=canvasOf(Math.max(1,Math.round(b.w)),Math.max(1,Math.round(b.h)));c.getContext('2d').drawImage(k.canvas,b.x,b.y,b.w,b.h,0,0,c.width,c.height);return c}
 function loadPoses(rig,data){if(!Array.isArray(data.poses)||!rig.base)return;
   if(!data.only)rig.poseRoles=Object.fromEntries(data.poses.filter(p=>p&&p.role&&p.name).map(p=>[p.role,p.name]));
   if(!data.poses.length)return;
@@ -872,7 +904,7 @@ function loadPoses(rig,data){if(!Array.isArray(data.poses)||!rig.base)return;
   const fs=data.atlasMeta&&data.atlasMeta.size;
   rig._posePending=rig._posePending||{};
   const toCanvas=img=>{const L=rig.base.canvas.width,iw=img.naturalWidth||img.width,R=fs?Math.max(1,iw/fs):1,c=canvasOf(Math.round(L*R),Math.round(L*R));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c};
-  for(const p of data.poses.slice(0,40))if(p&&p.name&&p.image)rig._posePending[p.name]=Promise.all([loadImg(imgURL(p.image)),p.image2?loadImg(imgURL(p.image2)).catch(()=>null):null]).then(([img,img2])=>{rig.addPose(p.name,toCanvas(img),img2?toCanvas(img2):null)}).catch(()=>{}).finally(()=>{delete rig._posePending[p.name]})}
+  for(const p of data.poses.slice(0,40))if(p&&p.name&&p.image)rig._posePending[p.name]=Promise.all([loadImg(imgURL(p.image)),p.image2?loadImg(imgURL(p.image2)).catch(()=>null):null,p.prop?loadImg(imgURL(p.prop)).catch(()=>null):null,...(Array.isArray(p.frames)?p.frames.slice(2,4).map(u=>loadImg(imgURL(u)).catch(()=>null)):[])]).then(([img,img2,prop,...more])=>{rig.addPose(p.name,toCanvas(img),img2?toCanvas(img2):null,{more:more.filter(Boolean).map(toCanvas),once:!!p.once,air:p.air||[],pace:p.pace,...(prop&&p.trick?{trick:p.trick,prop:propCanvas(prop),...trickBox(data)}:{})})}).catch(()=>{}).finally(()=>{delete rig._posePending[p.name]})}
 async function mountMascot(rig,data){const r=await mountMascot0(rig,data);loadPoses(rig,data);return r}
 async function mountMascot0(rig,data){
   if(data.atlas&&data.atlasMeta&&data.atlasFace&&data.mode!=='simple'){
@@ -940,7 +972,10 @@ function alignTo(kA,kB){const N=128,W=kA.canvas.width,H=kA.canvas.height,k=N/Mat
   let n=0;for(const v of A)n+=v;return {canvas:out,overlap:n?1-best.e/(2*n):0}}
 function poseFrame2(kA,kB,frameA){const g=frameA.geo,al=alignTo(kA,kB),c=canvasOf(g.S,g.S),x=c.getContext('2d');x.imageSmoothingQuality='high';
   x.drawImage(al.canvas,g.ox,g.oy,al.canvas.width*g.s,al.canvas.height*g.s);c.overlap=al.overlap;return c}
-return {poseFrame,poseFrame2,loadPoses,reachSide,matchScale,encodeAtlas,buildAtlas,framesFromAtlas,attachFrames,refineFace,mountMascot,PaintRig,keyOut,splitSheet,alignFrames,raisedSide,faceFrom,simpleInfo,loadImg,canvasOf,b64ToDataUrl,canvasB64,SHEET_NAMES,Spring};
+// Frames 3-4 (and 2) of a short move: the pose changes a lot, so line them up by the bottom centre at frame A's scale instead.
+function poseFrameSeq(kA,kB,frameA){const g=frameA.geo,a=kA.bbox,b=kB.bbox,c=canvasOf(g.S,g.S),x=c.getContext('2d');x.imageSmoothingQuality='high';
+  const dx=g.ox+((a.x+a.w/2)-(b.x+b.w/2))*g.s,dy=g.oy+((a.y+a.h)-(b.y+b.h))*g.s;x.drawImage(kB.canvas,dx,dy,kB.canvas.width*g.s,kB.canvas.height*g.s);return c}
+return {poseFrame,poseFrame2,poseFrameSeq,propCanvas,trickBox,loadPoses,reachSide,matchScale,encodeAtlas,buildAtlas,framesFromAtlas,attachFrames,refineFace,mountMascot,PaintRig,keyOut,splitSheet,alignFrames,raisedSide,faceFrom,simpleInfo,loadImg,canvasOf,b64ToDataUrl,canvasB64,SHEET_NAMES,Spring};
 }
 
 var paintedEngine=PipPaintedEngine();
@@ -1028,7 +1063,7 @@ var paintedEngine=PipPaintedEngine();
       if(isPainted){const rig=new painted.PaintRig(root.querySelector('canvas[role=img]'),{bubble:root.querySelector('.bubble'),fit:.94,pad:.4,padTop:.45,hit:this,sleepAfter,onState});m=this._m=adapt(rig);
         this._ready=fetch(`${this.getAttribute('api')||origin}/api/mascot?id=${encodeURIComponent(mid)}`).then(r=>{if(!r.ok)throw new Error('Mascot not found');return r.json()})
           .then(d=>{this._rules=Array.isArray(d.rules)?d.rules:[];return painted.mountMascot(rig,d)}).then(()=>{this.dispatchEvent(new CustomEvent('ready'));this._seen(mid);this._startRules(mid)}).catch(e=>{console.warn('critter-mascot:',e);this.dispatchEvent(new CustomEvent('error',{detail:String(e)}))})}
-      else{m=this._m=new engine.Mascot(root.querySelector('svg'),cfg,{bubble:root.querySelector('.bubble'),sleepAfter,onState});this._ready=Promise.resolve()}
+      else{m=this._m=new engine.Mascot(root.querySelector('svg'),cfg,{bubble:root.querySelector('.bubble'),sleepAfter,onState});this._ready=Promise.resolve()}this._watchView();
       const say=m.say.bind(m);m.say=(t,o)=>{this._placeBubble();return say(t,o)};
       const st=this.getAttribute('state');if(st)m.setState(st);
       // Visitors can hide a floating mascot; the choice is remembered on this site. Opt out with the no-hide attribute.
@@ -1048,12 +1083,13 @@ var paintedEngine=PipPaintedEngine();
       if(this._float){
         // With a home spot on the page, ride along with the page (absolute) so scrolling never lags; otherwise float over the screen (fixed).
         this._abs=!!this._anchor;
-        Object.assign(this.style,{position:this._abs?'absolute':'fixed',left:'0',top:'0',margin:'0',zIndex:'2147483000',visibility:'hidden'});
+        Object.assign(this.style,{position:this._abs?'absolute':'fixed',left:'0',top:'0',margin:'0',zIndex:'2147483000',visibility:'hidden'});this._pin();
         this._pos=[0,0];this._docked=true;
         if(!this._anchor){this._applySize();this.toggleAttribute('data-left',this._place().h==='left')}
         this._onResize=()=>{if(!this._anchor){this._applySize();this._avoidCheck(true)}if(this._docked&&!this._walking){const d=this._dock();this._setPos(d[0],d[1])}};addEventListener('resize',this._onResize);
         // re-check the corner now and then: chat widgets often load a few seconds late
         if(!this._anchor)this._avT=setInterval(()=>{if(!document.hidden&&!this._hiddenByUser)this._avoidCheck()},2500);
+        if(!this._anchor&&this.showPopover)this._mdT=setInterval(()=>this._modalCheck(),400);
         if(this._anchor){if(typeof ResizeObserver!=='undefined'){this._aro=new ResizeObserver(this._onResize);this._aro.observe(this._anchor)}
           requestAnimationFrame(()=>{const d=this._dock();this._setPos(d[0],d[1]);this.style.visibility='';setTimeout(greet,500)})}
         else requestAnimationFrame(()=>{this._avoidCheck(true);const d=this._dock();
@@ -1062,7 +1098,7 @@ var paintedEngine=PipPaintedEngine();
       }else setTimeout(greet,500);
       if(this.hasAttribute('autopilot'))this._ap=autopilot(this);
     }
-    disconnectedCallback(){if(this._rulesStop){this._rulesStop();this._rulesStop=null}if(this._seasonStop){this._seasonStop();this._seasonStop=null}if(this._ap){this._ap();this._ap=null}if(this._m){this._m.destroy();this._m=null}
+    disconnectedCallback(){if(this._vio){this._vio.disconnect();this._vio=null}clearInterval(this._trkT);if(this._mdT){clearInterval(this._mdT);this._mdT=null}if(this._rulesStop){this._rulesStop();this._rulesStop=null}if(this._seasonStop){this._seasonStop();this._seasonStop=null}if(this._ap){this._ap();this._ap=null}if(this._m){this._m.destroy();this._m=null}
       clearInterval(this._avT);if(this._onResize){removeEventListener('resize',this._onResize);removeEventListener('scroll',this._onResize)}if(this._aro)this._aro.disconnect();clearTimeout(this._homeT);this._walkTok=(this._walkTok||0)+1}
     _season(){if(this._seasonStop){this._seasonStop();this._seasonStop=null}const cv=this.shadowRoot&&this.shadowRoot.querySelector('.season');if(!cv)return;
       // off unless asked for: seasonal (or seasonal="auto") picks by date, seasonal="snow" etc. forces one
@@ -1080,6 +1116,18 @@ var paintedEngine=PipPaintedEngine();
       const px=(innerWidth<600&&pick(this.getAttribute('mobile-size')))||pick(this.getAttribute('size'));
       if(px)this.style.setProperty('--pip-size',px+'px')}
     // Step aside for chat bubbles, cookie banners and other things pinned in the same corner
+    // A modal <dialog> sits in the browser's top layer, above any z-index. Join that layer (as a manual popover) while one is open so Pip stays visible over it.
+    _modalCheck(){let list;try{list=[...document.querySelectorAll('dialog:modal,[popover]:popover-open')].filter(n=>n!==this&&!this.contains(n));const fs=document.fullscreenElement;if(fs&&fs!==this)list.push(fs);
+        // Overlays built from plain elements with a huge z-index can still cover Pip. If something is painted over his middle, treat it like a modal while it stays up.
+        if(this._occ&&(!this._occ.isConnected||!this._occ.getClientRects().length))this._occ=null;
+        if(!this._occ&&!this.hasAttribute('data-hidden')&&this.style.visibility!=='hidden'){const r=this.getBoundingClientRect();if(r.width&&r.bottom>0&&r.top<innerHeight){
+          const hits=document.elementsFromPoint(r.left+r.width/2,r.top+r.height*.55),i=hits.indexOf(this);
+          if(i>0){let o=hits[0];while(o.parentElement&&o.parentElement!==document.body&&getComputedStyle(o).position!=='fixed')o=o.parentElement;this._occ=o}}}
+        if(this._occ)list.push(this._occ)}catch(e){return}
+      if(list.length){if(!this.hasAttribute('popover')){this.setAttribute('popover','manual');Object.assign(this.style,{right:'auto',bottom:'auto',border:'0',padding:'0',background:'transparent',overflow:'visible',maxWidth:'none',maxHeight:'none'});this._pin()}
+        const was=this._modalOn||[];   // something new opened on top: step back in front of it
+        if(list.length!==was.length||list.some((n,i)=>n!==was[i])){this._modalOn=list;if(list.some(n=>!was.includes(n))||!this.matches(':popover-open'))try{if(this.matches(':popover-open'))this.hidePopover();this.showPopover()}catch(e){}}}
+      else if(this._modalOn){this._modalOn=null;try{this.hidePopover()}catch(e){}this.removeAttribute('popover')}}
     _avoidCheck(force){if(!this._float||this._anchor||this.getAttribute('avoid')==='false')return;const p=this._place(),[w,h]=this._size();
       const x0=p.h==='left'?p.ox:innerWidth-w-p.ox,xs=[x0+w*.2,x0+w*.5,x0+w*.8],bottom=p.v==='bottom';
       const ys=bottom?[innerHeight-p.oy-6,innerHeight-p.oy-h*.35,innerHeight-p.oy-h*.7]:[p.oy+6,p.oy+h*.35,p.oy+h*.7];
@@ -1100,9 +1148,12 @@ var paintedEngine=PipPaintedEngine();
       const r=p.getBoundingClientRect();return [r.left+p.clientLeft,r.top+p.clientTop]}
     get _pos(){const o=this._origin(),r=this._rel||[0,0];return [r[0]+o[0],r[1]+o[1]]}
     set _pos(v){const o=this._origin();this._rel=[v[0]-o[0],v[1]-o[1]]}
-    _setPos(x,y){this._pos=[x,y];this.style.transform=`translate(${this._rel[0]}px,${this._rel[1]}px)`;this._placeBubble()}
+    // Sites sometimes force styles on every element (*{position:relative!important}). Inline !important beats that, so Pip's placement always holds.
+    _pin(){if(!this._float)return;for(const p of ['position','left','top','right','bottom','margin','z-index','inset','border','padding','background','overflow','max-width','max-height']){const v=this.style.getPropertyValue(p);if(v)this.style.setProperty(p,v,'important')}
+      this.style.setProperty('transition','none','important');this.style.setProperty('animation','none','important')}
+    _setPos(x,y){this._pos=[x,y];if(this._float)this.style.setProperty('transform',`translate(${this._rel[0]}px,${this._rel[1]}px)`,'important');else this.style.transform=`translate(${this._rel[0]}px,${this._rel[1]}px)`;this._placeBubble()}
     _placeBubble(){const b=this.shadowRoot&&this.shadowRoot.querySelector('.bubble');if(!b)return;const r=this.getBoundingClientRect(),c=r.left+r.width/2;
-      b.classList.toggle('below',r.top<90);b.classList.toggle('r',c>innerWidth*.6);b.classList.toggle('l',c<innerWidth*.4)}
+      b.classList.toggle('below',r.top-this._view().t<90);b.classList.toggle('r',c>innerWidth*.6);b.classList.toggle('l',c<innerWidth*.4)}
     // entrance: falls in from above the screen and lands with a squash and a puff of dust
     // Tells the mascot's owner it's live on their site (their "My mascot" page shows "Seen on yoursite.com"). Once a day per browser; sends only the mascot id.
     _seen(mid){try{const h=location.hostname;if(!/^https?:$/.test(location.protocol)||/(^|\.)critterkit\.com$|\.vercel\.app$|^localhost$|^127\./.test(h)||this.hasAttribute('no-ping'))return;
@@ -1162,7 +1213,7 @@ var paintedEngine=PipPaintedEngine();
       if(hopper){const sz=this._size?this._size()[1]:120;n=Math.max(2,Math.round(dist/Math.max(70,sz*.7)));ms=clamp(n*175,380,1300);hh=clamp(sz*.1,7,17)}
       return new Promise(res=>{const t0=performance.now();let lastHop=-1e9;
         const step=now=>{if(tok!==this._walkTok||!this._m){this._walking=false;if(gait&&m.walkStop)m.walkStop();return res()}
-          const p=clamp((now-t0)/ms,0,1);let e,yo=0;
+          const p=clamp((now-t0)/ms,0,1);let e,yo=0;{const g=m.rig||m;g._movingAt=now}
           if(hopper){const f=p*n,i=Math.min(Math.floor(f),n-1),q=f-i;e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;e=.35*p+.65*e;yo=-Math.sin(q*Math.PI)*hh*(i===0||i===n-1?.75:1);m.stepPhase(i,q)}
           else e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
           this._setPos(x0+(x-x0)*e,y0+(y-y0)*e+yo);
@@ -1171,28 +1222,65 @@ var paintedEngine=PipPaintedEngine();
         requestAnimationFrame(step)})}
     async goTo(el,{mode='point',text,state,stay}={}){if(this._hiddenByUser)return;
       if(!this._float||!el||!this._m)return;clearTimeout(this._homeT);this._goAt=Date.now();this._m.unpoint();
-      let r=el.getBoundingClientRect();
-      if(r.bottom<60||r.top>innerHeight-60){el.scrollIntoView({block:'center',behavior:RM<1?'auto':'smooth'});await wait(480);r=el.getBoundingClientRect();this._goAt=Date.now()}
+      const id=this._goAt;clearInterval(this._trkT);el=this._visibleTarget(el);
+      // Let the page finish moving first (keyboard opening, popups resizing, the browser scrolling to the field), then make sure the field is really in view
+      await this._settle(el);if(this._goAt!==id)return;
+      if(!this._fullyVisible(el)){try{el.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'})}catch(e){el.scrollIntoView()}await this._settle(el);if(this._goAt!==id)return}
+      let r=this._box(el);
       const [w,h]=this._size();let x,y,level=true;
-      if(mode==='sit'){x=clamp(r.left+r.width/2-w/2,4,innerWidth-w-4);y=clamp(r.top-h*.93+4,4,innerHeight-h-4)}
+      if(mode==='sit'){const v=this._view();x=clamp(r.left+r.width/2-w/2,v.l+4,v.r-w-4);y=clamp(r.top-h*.93+4,v.t+4,v.b-h-4)}
       else{const p=this._bestSpot(el,r,w,h);x=p.x;y=p.y;level=p.level}
       await this.walkTo(x,y);if(!this._m)return;
-      if(mode==='point'){const c=el.getBoundingClientRect();if(level||(this._m.hasPose&&this._m.hasPose('point')))this._m.point(c.left+c.width/2,c.top+c.height/2);else this._m.lookAt(c.left+c.width/2,c.top+c.height/2)}
+      if(mode==='point'){const c=this._box(el);if(level||(this._m.hasPose&&this._m.hasPose('point')))this._m.point(c.left+c.width/2,c.top+c.height/2);else this._m.lookAt(c.left+c.width/2,c.top+c.height/2)}
       if(state)this._m.react(state,2600);if(text)this._m.say(text,{hold:2600});
+      if(this._goAt===id)this._track(el,mode,id);
       if(!stay)this._homeT=setTimeout(()=>this.home(),Math.max(3400,(text||'').length*45+2600))}
+    // The part of the screen people can actually see (visual viewport: excludes the phone keyboard and pinch zoom)
+    _view(){const vv=window.visualViewport;return vv?{l:vv.offsetLeft,t:vv.offsetTop,r:vv.offsetLeft+vv.width,b:vv.offsetTop+vv.height}:{l:0,t:0,r:innerWidth,b:innerHeight}}
+    // Hidden or zero-size fields (custom checkboxes, inputs styled away): point at their label or the nearest visible box instead
+    _visibleTarget(el){const ok=n=>{if(!n||!n.getClientRects||!n.getClientRects().length)return false;if(n.checkVisibility&&!n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true,contentVisibilityAuto:true}))return false;const r=n.getBoundingClientRect();if(r.width<4||r.height<4)return false;
+        const cs=getComputedStyle(n);return cs.visibility!=='hidden'&&cs.opacity!=='0'};
+      if(ok(el))return el;
+      const det=el.closest&&el.closest('details:not([open])');if(det){const sm=det.querySelector(':scope>summary');if(ok(sm))return sm}
+      const lb=(el.labels&&el.labels[0])||(el.id&&document.querySelector('label[for="'+(window.CSS&&CSS.escape?CSS.escape(el.id):el.id)+'"]'));if(ok(lb))return lb;
+      let p=el.parentElement;while(p&&p!==document.body){if(ok(p))return p;p=p.parentElement}return el}
+    // Where the target really is: for a wide block (a summary row, a label, an error line) use the box around its text, so Pip points at the words, not at empty space
+    _box(el){const r=el.getBoundingClientRect();if(/^(INPUT|SELECT|TEXTAREA|BUTTON|IMG|CANVAS|VIDEO)$/.test(el.tagName)||r.width<200)return r;
+      try{const g=document.createRange();g.selectNodeContents(el);const q=g.getBoundingClientRect();if(q.width>8&&q.height>4&&q.width<r.width*.7)return q}catch(e){}return r}
+    // Visible = inside the visible screen AND not cut off by any scrolling box it sits in (a scrolling popup, a side panel)
+    _fullyVisible(el){const r=el.getBoundingClientRect(),v=this._view();let t=Math.max(r.top,v.t+8),b=Math.min(r.bottom,v.b-8),l=Math.max(r.left,v.l),rt=Math.min(r.right,v.r);
+      let p=el.parentElement;while(p&&p!==document.body&&p!==document.documentElement){const cs=getComputedStyle(p);
+        if(/(auto|scroll|hidden|clip)/.test(cs.overflowY+cs.overflowX)){const c=p.getBoundingClientRect();t=Math.max(t,c.top);b=Math.min(b,c.bottom);l=Math.max(l,c.left);rt=Math.min(rt,c.right)}
+        if(cs.position==='fixed')break;p=p.parentElement}
+      const need=Math.min(r.height,60)*.9;return b-t>=need&&rt-l>=Math.min(r.width,60)*.5}
+    // Wait until the field and the visible screen stop moving (two calm checks in a row). Phones get a short head start for the keyboard to begin opening.
+    async _settle(el){const t0=Date.now(),soft=matchMedia('(pointer: coarse)').matches&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName||'')?380:0;let last='',calm=0;
+      while(Date.now()-t0<1100){await wait(70);const r=el.getBoundingClientRect(),v=this._view(),k=[r.left,r.top,r.width,r.height,v.t,v.b].map(Math.round).join();
+        if(k===last){if(++calm>=2&&Date.now()-t0>=soft)return}else{calm=0;last=k}}}
+    // While pointing, stay with the field: if it moves (keyboard, popup resize, scrolling) or Pip ends up off the visible screen, re-place and point again
+    _track(el,mode,id){clearInterval(this._trkT);let last=this._box(el),moving=false;const t0=Date.now();
+      this._trkT=setInterval(async()=>{if(this._goAt!==id||!el.isConnected||this._hiddenByUser||Date.now()-t0>9000||!this._m){clearInterval(this._trkT);return}
+        if(moving||this._walking)return;const r=this._box(el),v=this._view(),[w,h]=this._size(),p=this._pos;
+        if(r.bottom<v.t||r.top>v.b){clearInterval(this._trkT);return}   // they scrolled it away themselves: let them
+        const moved=Math.abs(r.top-last.top)>8||Math.abs(r.left-last.left)>8,off=p[1]<v.t-6||p[1]+h>v.b+6||p[0]<v.l-6||p[0]+w>v.r+6;
+        if(!moved&&!off)return;last=r;moving=true;const s=mode==='sit'?{x:clamp(r.left+r.width/2-w/2,v.l+4,v.r-w-4),y:clamp(r.top-h*.93+4,v.t+4,v.b-h-4),level:true}:this._bestSpot(el,r,w,h);
+        await this.walkTo(s.x,s.y,{ms:260});moving=false;if(this._goAt!==id||!this._m)return;
+        if(mode==='point'){const c=this._box(el);if(s.level||(this._m.hasPose&&this._m.hasPose('point')))this._m.point(c.left+c.width/2,c.top+c.height/2);else this._m.lookAt(c.left+c.width/2,c.top+c.height/2)}},150)}
     // Smart placement: try spots around the target and pick the one that stays on screen and covers the least (buttons, fields, text).
     _bestSpot(el,r,w,h){const vv=window.visualViewport,top=vv?vv.offsetTop:0,bottom=Math.min(vv?vv.offsetTop+vv.height:innerHeight,this._kbTop||Infinity),ly=r.top+r.height/2-h*.6;
       const C=[[r.right+4,ly,0,1],[r.left-w-4,ly,.5,1],[r.right-w*.92,ly,2,1],[r.left-w*.08,ly,2.5,1],[r.right-w-6,r.top-h*.93+4,4,0],[r.right-w-6,r.bottom+2,4.5,0]];
       const isEl=el&&typeof el.contains==='function',canSee=typeof document.elementsFromPoint==='function',skip=n=>n===this||this.contains(n)||n===document.body||n===document.documentElement;
       const BUSY='a,button,input,select,textarea,label,summary,[role=button],[role=link],[contenteditable]';let best=null;
-      for(const [cx,cy,base,lv] of C){const x=clamp(cx,4,innerWidth-w-4),y=clamp(cy,top+4,Math.max(top+4,bottom-h-4));let cost=base+Math.hypot(x-cx,y-cy)/12;
+      for(const [cx,cy,base,lv] of C){const x=clamp(cx,(vv?vv.offsetLeft:0)+4,(vv?vv.offsetLeft+vv.width:innerWidth)-w-4),y=clamp(cy,top+4,Math.max(top+4,bottom-h-4));let cost=base+Math.hypot(x-cx,y-cy)/12;
         if(canSee)for(let i=0;i<5;i++)for(let j=0;j<5;j++){const hit=document.elementsFromPoint(x+w*(.2+i*.15),y+h*(.2+j*.15)).find(n=>!skip(n));if(!hit)continue;
-          if(isEl&&(hit===el||el.contains(hit)))cost+=.08;else if(hit.closest(BUSY))cost+=.6;else if([...hit.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))cost+=.25}
+          if(isEl&&(hit===el||el.contains(hit)))cost+=.7;else if(hit.closest(BUSY))cost+=.6;else if([...hit.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))cost+=.25}
         if(!best||cost<best.cost)best={x,y,cost,level:!!lv}}
       return best}
     // Phones: hop onto the focused field so the keyboard doesn't hide the mascot
     // Switch between floating over the screen (fixed) and riding along with the page (absolute), keeping the same spot
-    _setAbs(abs){if(!!this._abs===abs)return;const p=this._pos;this._abs=abs;this.style.position=abs?'absolute':'fixed';this._setPos(p[0],p[1])}
+    // Stop drawing while the mascot is scrolled out of view (inline mascots on long pages)
+    _watchView(){if(this._vio||typeof IntersectionObserver==='undefined')return;this._vio=new IntersectionObserver(es=>{const g=this._m&&(this._m.rig||this._m);if(g)g.paused=!es[es.length-1].isIntersecting});this._vio.observe(this)}
+    _setAbs(abs){if(!!this._abs===abs)return;const p=this._pos;this._abs=abs;this.style.setProperty('position',abs?'absolute':'fixed','important');this._setPos(p[0],p[1])}
     _perch(el){if(this._hiddenByUser||!this._float||!this._m||!el||!el.isConnected)return Promise.resolve();
       // While perched, ride along with the page so the keyboard sliding things around can't knock the mascot off the field
       if(!this._anchor)this._setAbs(true);
@@ -1202,7 +1290,7 @@ var paintedEngine=PipPaintedEngine();
       this._perched=el;clearTimeout(this._homeT);
       if(Math.hypot(x-this._pos[0],y-this._pos[1])<3)return Promise.resolve();
       return this.walkTo(x,y,{ms:Math.min(520,Math.max(260,Math.hypot(x-this._pos[0],y-this._pos[1])))})}
-    home(){clearTimeout(this._homeT);this._perched=null;if(!this._float||!this._m)return Promise.resolve();this._m.unpoint();
+    home(){clearTimeout(this._homeT);clearInterval(this._trkT);this._perched=null;if(!this._float||!this._m)return Promise.resolve();this._m.unpoint();
       if(!this._anchor&&this._abs){const p=this._pos;if(p[1]>innerHeight||p[1]<-this._size()[1])this._setAbs(false)}
       const k=this._kbSpot&&this._kbSpot();
       if(k){if(this._abs)this._setAbs(false);return this.walkTo(k[0],k[1],{ms:360})}
@@ -1301,10 +1389,14 @@ var paintedEngine=PipPaintedEngine();
     const recentTarget=()=>{const n=Date.now();if(lastSubmit&&n-lastSubmit.t<8000)return lastSubmit.btn;if(lastClick&&n-lastClick.t<4000)return lastClick.btn;return null};
 
     /* network: fetch + XHR */
-    let pending=0,batchErr=null,batchWrite=false,thinkT=null,thinking=false,lastReq=null;
-    const begin=(method,url)=>{pending++;lastReq={method,url};if(method!=='GET')batchWrite=true;
+    let pending=0,batchErr=null,batchWrite=false,thinkT=null,thinking=false,lastReq=null,userAt=0;
+    // Only requests someone just caused count (a tap, a submit, Enter). Background traffic (analytics, polling, prefetch) and trackers never make Pip react.
+    on(document,'pointerdown',()=>{userAt=Date.now()},true);on(document,'keydown',e=>{if(e.key==='Enter'||e.key===' ')userAt=Date.now()},true);on(document,'submit',()=>{userAt=Date.now()},true);
+    const TRACK=/(google-analytics|googletagmanager|doubleclick|googlesyndication|segment\.(io|com)|posthog|mixpanel|amplitude|hotjar|sentry|datadoghq|browser-intake|intercom|facebook\.(com|net)\/tr|connect\.facebook|clarity\.ms|plausible|_vercel\/(insights|speed-insights)|fullstory|logrocket|launchdarkly|statsig|heap(analytics)?\.|rudderstack|cloudflareinsights|bugsnag|newrelic|nr-data|mouseflow|crisp\.chat|tawk|hubspot|hs-analytics|clearbit|optimizely|growthbook|umami|pirsch|fathom|matomo|piwik|tiktok|snapchat|linkedin\.com\/(li|px)|ads-twitter|reddit\.com\/(rp|pixel)|bat\.bing|stripe\.com\/(b|6)|m\.stripe|r\.stripe)/i;
+    const counts=url=>!TRACK.test(url)&&Date.now()-userAt<2500;
+    const begin=(method,url)=>{pending++;lastReq={method,url};
       if(pending===1){clearTimeout(thinkT);thinkT=setTimeout(()=>{const m=M();if(pending>0&&m&&(m.state==='idle'||m.state==='sleeping')){m.setState('thinking');thinking=true;log(`Waiting on ${method} ${short(url)}`,'thinking')}},350)}};
-    const end=(method,url,err)=>{pending=Math.max(0,pending-1);if(err!=null&&!batchErr)batchErr={method,url,err};
+    const end=(method,url,err)=>{pending=Math.max(0,pending-1);if(err==='abort'){}else if(err!=null){if(!batchErr)batchErr={method,url,err}}else if(method!=='GET')batchWrite=true;
       if(pending)return;clearTimeout(thinkT);const e=batchErr,w=batchWrite,wasT=thinking,lr=lastReq;batchErr=null;batchWrite=false;thinking=false;
       setTimeout(()=>{const m=M();if(!m)return;
         if(e){log(`${e.method} ${short(e.url)} failed (${e.err==='network'?'no connection':e.err})`,'error');
@@ -1318,28 +1410,81 @@ var paintedEngine=PipPaintedEngine();
     const of=window.fetch;
     if(of&&!of.__pip){const wf=function(input,init){let url='',method='GET';
         try{url=typeof input==='string'?input:(input&&input.url)||String(input);method=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase()}catch(e){}
-        begin(method,url);
-        return of.apply(this,arguments).then(r=>{end(method,url,r.ok?null:r.status);return r},er=>{end(method,url,'network');throw er})};
+        if(!counts(url))return of.apply(this,arguments);
+        begin(method,url);const sig=(init&&init.signal)||(input&&input.signal);
+        return of.apply(this,arguments).then(r=>{end(method,url,r.ok?null:r.status);return r},er=>{end(method,url,(er&&er.name==='AbortError')||(sig&&sig.aborted)?'abort':'network');throw er})};
       wf.__pip=true;window.fetch=wf;offs.push(()=>{if(window.fetch===wf)window.fetch=of})}
     const XP=window.XMLHttpRequest&&XMLHttpRequest.prototype;
     if(XP&&!XP.__pipOpen){const oo=XP.open,os=XP.send;XP.__pipOpen=true;
       XP.open=function(mt,u){this.__pipReq=[String(mt).toUpperCase(),String(u)];return oo.apply(this,arguments)};
-      XP.send=function(){const [mt,u]=this.__pipReq||['GET',''];begin(mt,u);
-        this.addEventListener('loadend',()=>end(mt,u,this.status===0?'network':(this.status>=400?this.status:null)),{once:true});return os.apply(this,arguments)};
+      XP.send=function(){const [mt,u]=this.__pipReq||['GET',''];if(!counts(u))return os.apply(this,arguments);begin(mt,u);let ab=false;this.addEventListener('abort',()=>{ab=true},{once:true});
+        this.addEventListener('loadend',()=>end(mt,u,ab?'abort':this.status===0?'network':(this.status>=400?this.status:null)),{once:true});return os.apply(this,arguments)};
       offs.push(()=>{XP.open=oo;XP.send=os;delete XP.__pipOpen})}
 
     /* forms */
-    let invalids=[],invT=null;
-    on(document,'invalid',e=>{invalids.push(e.target);clearTimeout(invT);invT=setTimeout(()=>{const el=invalids[0];invalids=[];const m=M();if(!el||!m)return;
-      log(`Form check failed: ${label(el)}`,'point');m.react('error',2400);host.goTo(el,{text:el.validationMessage||'This one needs a look.'})},40)},true);
-    on(document,'submit',e=>{const f=e.target;lastSubmit={t:Date.now(),btn:e.submitter||(f.querySelector&&f.querySelector('[type=submit],button:not([type])'))||f}},true);
+    let invalids=[],invT=null,typedAt=0,triedAt=0;const gTried=()=>Math.max(triedAt,lastSubmit?lastSubmit.t:0),
+      fixing=()=>typedAt>gTried()&&Date.now()-typedAt<2500;   // typed since the last submit try: they're working on it, so wait
+    // Some sites ask the browser to check a field on every keystroke, which fires the same 'invalid' event as a failed submit.
+    // Only a real try counts: a submit-style click or Enter just before, and not mid-typing.
+    on(document,'invalid',e=>{if(fixing())return;invalids.push(e.target);clearTimeout(invT);invT=setTimeout(()=>{const el=invalids[0];const m=M();if(!el||!m){invalids=[];return}
+      const more=new Set(invalids).size-1;invalids=[];
+      lastAlert=Date.now();log(`Form check failed: ${label(el)}${more>0?` (+${more} more)`:''}`,'point');m.react('error',2400);host.goTo(el,{text:(el.validationMessage||'This one needs a look.')+(more>0?` (and ${more} more)`:'')})},40)},true);
+    on(document,'submit',e=>{const f=e.target;if(Date.now()-triedAt>300){triedAt=Date.now();softAfterTry()}lastSubmit={t:Date.now(),btn:e.submitter||(f.querySelector&&f.querySelector('[type=submit],button:not([type])'))||f}},true);
 
     /* error messages that appear on screen */
     const seen=new WeakMap();let scanT=null;
     const alerts=()=>Array.from(document.querySelectorAll('[role="alert"],[aria-live="assertive"]')).filter(el=>!host.contains(el));
     alerts().forEach(el=>seen.set(el,(el.textContent||'').trim()));
-    const scan=()=>{for(const el of alerts()){const t=(el.textContent||'').trim();if(seen.get(el)===t)continue;seen.set(el,t);
-      if(t&&el.getClientRects().length&&M()){lastAlert=Date.now();log(`Error message appeared: “${t.slice(0,60)}”`,'point');M().react('error',2600);host.goTo(el,{text:t.slice(0,110)});break}}};
+    // Several errors can show up together (a form with two blank fields). Mark them all, point at the top one, and say how many there are.
+    const visible=el=>{const t=(el.textContent||'').trim();return t&&el.getClientRects().length?t:''};
+    const showAlerts=list=>{if(!list.length||!M())return;list.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+      const el=list[0],t=visible(el),more=list.length-1;lastAlert=Date.now();
+      log(`Error message appeared: “${t.slice(0,60)}”${more?` (+${more} more)`:''}`,'point');M().react('error',2600);
+      host.goTo(el,{text:(more?`${t.slice(0,80)} (and ${more} more)`:t.slice(0,110))})};
+    // Grace while typing: many sites check a field as you type or when you leave it. Those messages wait until someone actually tries to submit.
+    on(document,'input',()=>{typedAt=Date.now()},true);on(document,'focusout',()=>{typedAt=Date.now()},true);on(document,'keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.tagName==='INPUT'){triedAt=Date.now();softAfterTry()}},true);
+    const scan=()=>{const fresh=[];for(const el of alerts()){const t=(el.textContent||'').trim();if(seen.get(el)===t)continue;seen.set(el,t);if(visible(el))fresh.push(el)}
+      if(fresh.length&&fixing())return;   // typing since the last try: let them finish (a slow server error after a try still shows)
+      showAlerts(fresh)};
+    // Many sites check forms with their own code: they mark fields (aria-invalid, an "is-invalid"/"error" class) and print plain red text, with no alert role.
+    // Right after a real try, look for those and point at the first marked field, saying its message.
+    const FIELD='input:not([type=hidden]),select,textarea,[contenteditable=true],[role=textbox],[role=combobox]';
+    const shown=el=>{if(!el||host.contains(el)||!el.getClientRects().length)return false;if(el.checkVisibility&&!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return false;const r=el.getBoundingClientRect();if(r.width<2||r.height<2)return false;const cs=getComputedStyle(el);return cs.visibility!=='hidden'&&cs.opacity!=='0'};
+    const BADF=/(^|[\s_-])(is-invalid|invalid|error|has-error|input-error|field-error|danger|is-danger|ng-invalid)([\s_-]|$)/i;
+    const userInvalid=el=>{try{return el.matches(':user-invalid')}catch(e){return false}};
+    const deepAll=sel=>{const out=[...document.querySelectorAll(sel)];const walk=r=>{for(const n of r.querySelectorAll('*'))if(n.shadowRoot&&n!==host){out.push(...n.shadowRoot.querySelectorAll(sel));walk(n.shadowRoot)}};try{walk(document)}catch(e){}return out};
+    const badFields=()=>{const out=[];for(const el of deepAll(FIELD)){if(host.contains(el))continue;
+        const cls=typeof el.className==='string'?el.className:'',w=el.closest('.has-error,.is-invalid,.error,[data-invalid=true],[data-error=true]');
+        const bad=el.getAttribute('aria-invalid')==='true'||el.getAttribute('data-invalid')==='true'||userInvalid(el)||
+          (/ng-invalid/.test(cls)?/ng-touched|ng-dirty/.test(cls):BADF.test(cls))||(w&&w.querySelectorAll(FIELD).length===1);
+        if(bad&&shown(host._visibleTarget(el)))out.push(el)}return out};
+    // Error text: error-ish class names, or short red text inside a form (custom styling with no class hints)
+    const ERRT='[class*=error i],[class*=invalid i],[class*=danger i],[class~=err],[id*=error i],[data-error],.help-block,[class*=destructive]';
+    const red=el=>{const m=/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(el).color);return m&&+m[1]>150&&+m[2]<100&&+m[3]<100};
+    const errTexts=()=>{const seenEl=new Set(),out=[];
+      const take=el=>{if(seenEl.has(el)||!shown(el)||el.matches(FIELD)||el.querySelector(FIELD)||el.closest('label,button,a,option'))return;const t=(el.innerText||'').trim();if(t.length<2||t.length>160)return;seenEl.add(el);out.push(el)};
+      document.querySelectorAll(ERRT).forEach(take);
+      document.querySelectorAll('form p,form span,form small,form div,form li,[role=dialog] p,[role=dialog] span,[role=dialog] small,dialog p,dialog span,dialog small').forEach(el=>{if(el.children.length<=1&&red(el))take(el)});
+      return out.filter(el=>!out.some(o=>o!==el&&el.contains(o)))};   // innermost only
+    const msgFor=(el,texts)=>{const ids=((el.getAttribute('aria-errormessage')||'')+' '+(el.getAttribute('aria-describedby')||'')).split(/\s+/).filter(Boolean);
+        for(const id of ids){const d=document.getElementById(id);if(d&&shown(d)){const t=(d.innerText||'').trim();if(t&&t.length<=160&&(texts.includes(d)||id===el.getAttribute('aria-errormessage')||/error|invalid/i.test(id+d.className)))return t}}
+        const r=el.getBoundingClientRect();let best=null,bd=1e9;for(const d of texts){const q=d.getBoundingClientRect(),dy=q.top>=r.top-4?q.top-r.bottom:1e9,dx=Math.abs(q.left-r.left);
+          const dist=dy>=-r.height&&dy<140?Math.max(dy,0)+dx*.3:1e9;if(dist<bd){bd=dist;best=d}}return best?(best.innerText||'').trim():''};
+    const softCheck=()=>{if(!M()||fixing()||lastAlert>gTried())return false;const texts=errTexts().filter(el=>preTexts.get(el)!==(el.innerText||'').trim()),fields=badFields().sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+      if(!fields.length&&!texts.length)return false;
+      if(fields.length){const el=fields[0],t=msgFor(el,texts)||el.validationMessage||'This one needs a look.',more=Math.max(fields.length,texts.length)-1;
+        lastAlert=Date.now();log(`Field marked invalid: ${label(el)}${more>0?` (+${more} more)`:''}`,'point');M().react('error',2400);host.goTo(el,{text:t.slice(0,110)+(more>0?` (and ${more} more)`:'')});return true}
+      texts.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);showAlerts(texts);return true};
+    let softT=[],preTexts=new Map();const softAfterTry=()=>{softT.forEach(clearTimeout);preTexts=new Map(errTexts().map(el=>[el,(el.innerText||'').trim()]));softT=[500,1400,3000].map(ms=>setTimeout(()=>{if(alerts().filter(visible).length&&lastAlert>gTried())return;softCheck()},ms))};
+    // A submit-looking tap while errors are still on screen: if nothing new appears, point at the ones that are still there
+    let againT=null,againAt=0;
+    on(document,'click',e=>{const t0=(e.composedPath&&e.composedPath()[0])||e.target,b=t0&&t0.closest&&t0.closest('button,[type=submit],[role=button]');if(!b||host.contains(b))return;
+      if(!(b.type==='submit'||b.form||/sign|log ?in|submit|continue|save|create|join|send|next|pay|buy|register/i.test(b.textContent||'')))return;
+      triedAt=Date.now();softAfterTry();const before=Date.now();clearTimeout(againT);
+      // The browser blocked a submit for a missing field it can't report to us (inside a web component): find it ourselves
+      if(b.form&&b.type==='submit'&&!b.form.noValidate)setTimeout(()=>{if(lastAlert>before||!M())return;let inv=[];try{inv=[...b.form.querySelectorAll(':invalid')].filter(n=>n.matches(FIELD))}catch(er){}
+        if(!inv.length)return;const el=inv[0],more=inv.length-1;lastAlert=Date.now();log(`Form check failed: ${label(el)}`,'point');M().react('error',2400);host.goTo(el,{text:(el.validationMessage||'This one needs a look.')+(more>0?` (and ${more} more)`:'')})},120);againT=setTimeout(()=>{if(lastAlert>before||Date.now()-againAt<1500||!M())return;
+        const still=alerts().filter(visible);if(still.length){againAt=Date.now();showAlerts(still)}},450)},true);
     if(typeof MutationObserver!=='undefined'&&document.body){const mo=new MutationObserver(()=>{clearTimeout(scanT);scanT=setTimeout(scan,60)});
       mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','style']});offs.push(()=>mo.disconnect())}
 
@@ -1396,9 +1541,13 @@ var paintedEngine=PipPaintedEngine();
         m.react('wave',2200);m.say(s>60?'There you are! I missed you.':pick(['Welcome back!','Oh hi, you’re back!']),{hold:1800})}hiddenAt=0});
     on(window,'offline',()=>{const m=M();if(!m)return;log('Internet connection lost','error');m.react('error',3200);m.say('We’re offline. I’ll wait right here.',{hold:2800})});
     on(window,'online',()=>{const m=M();if(!m)return;log('Back online','success');m.react('success',1800);m.say('We’re back online!',{hold:1600})});
-    const crash=msg=>{const m=M();if(!m)return;log('Script error: '+String(msg||'').slice(0,60),'error');m.react('error',2400);m.say('Oops, something broke behind the scenes.',{hold:2000})};
-    on(window,'error',e=>{if(e&&e.target&&e.target!==window)return;crash(e&&e.message)});
-    on(window,'unhandledrejection',e=>crash(e&&e.reason&&(e.reason.message||e.reason)));
+    // Only the page's own errors right after someone did something. Extensions, ad scripts, cross-origin "Script error.", ResizeObserver noise and cancelled requests are ignored, and Pip says it at most once a minute.
+    let crashAt=0;const NOISE=/^(script error\.?)?$|ResizeObserver|abort|cancel|Load failed|NetworkError|Failed to fetch|chrome-extension|moz-extension|safari-(web-)?extension|Non-Error promise rejection/i;
+    const crash=(msg,file)=>{const m=M();if(!m)return;msg=String(msg||'');
+      if(NOISE.test(msg)||(file&&(/^(chrome|moz|safari(-web)?)-extension:/.test(file)||(()=>{try{return new URL(file,location.href).origin!==location.origin}catch(e){return false}})())))return;
+      if(Date.now()-userAt>5000||Date.now()-crashAt<60000)return;crashAt=Date.now();log('Script error: '+String(msg||'').slice(0,60),'error');m.react('error',2400);m.say('Oops, something broke behind the scenes.',{hold:2000})};
+    on(window,'error',e=>{if(e&&e.target&&e.target!==window)return;crash(e&&e.message,e&&e.filename)});
+    on(window,'unhandledrejection',e=>{const r=e&&e.reason;if(!r||r.name==='AbortError'||!(r instanceof Error))return;crash(r.message)});
     on(document,'copy',e=>{const m=M();if(!m||mine(e))return;log('Text copied','love');m.react('love',1400);m.say('Copied!',{hold:900})});
     on(window,'scroll',()=>{if(!host._docked&&!host._walking&&Date.now()-(host._goAt||0)>1200)host.home()},{passive:true});
     log('Autopilot is on and watching this page','wave');
@@ -1507,6 +1656,8 @@ var paintedEngine=PipPaintedEngine();
     say: function (t, ms) { if (el) el.say(t, { hold: ms || 2400 }); },
     lookAt: function (x, y) { if (el) el.lookAt(x, y); },
     cover: function (on) { if (el) el.cover(!!on); },
+    // A key was typed in the app: glance at the caret and give a tiny bounce, like the web autopilot does
+    typing: function (x, y) { if (!el || !el._m) return; if (x != null) el.lookAt(x, y); if (el._m.bump) el._m.bump(); },
     goTo: function (r, opts) { if (el && el.goTo) return el.goTo(stand(r), opts || {}); },
     home: function () { if (el && el.home) el.home(); },
     tour: function (steps, done) {
