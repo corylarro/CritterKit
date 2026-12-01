@@ -18,9 +18,10 @@ private struct CritterTargetReader: View {
 }
 
 public extension View {
-    /// Name a view so Critter can walk to it: `Critter.point(at: "email")`, `Critter.celebrate(at: "streak")`.
+    /// Name a view so Critter can walk to it (`Critter.point(at: "email")`) or do an effect to it (`Critter.effect(.burn, on: "streak")`).
     func critterTarget(_ id: String) -> some View {
         background(CritterTargetReader(id: id))
+            .modifier(CritterEffectHost(id: id))
     }
 
     /// Start Critter when this view appears. Put it on your root view.

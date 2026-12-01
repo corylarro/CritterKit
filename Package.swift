@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(
             name: "CritterKit",
-            resources: [.copy("Resources/pip-mobile.html")]
+            resources: [.copy("Resources/pip-mobile.html"), .process("Effects.metal")]
         )
     ]
 )
