@@ -92,46 +92,63 @@ private struct CritterEffectRenderer: ViewModifier {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
     }
 
+    struct BurnLook { var progress: Float; var charAmt: Float; var hot: Color; var deep: Color }
+    static func burnLook(_ t: Double) -> BurnLook {
+        let B = CritterEffect.Burn.self
+        if t < B.burn {
+            let x = t / B.burn
+            return BurnLook(progress: Float(x * x * (3 - 2 * x)), charAmt: 1,
+                            hot: Color(red: 1, green: 0.82, blue: 0.35), deep: Color(red: 0.85, green: 0.22, blue: 0.05))
+        }
+        if t < B.burn + B.ash { return BurnLook(progress: 1, charAmt: 1, hot: .orange, deep: .red) }
+        let x = min(1.0, (t - B.burn - B.ash) / B.reform)
+        return BurnLook(progress: Float(1 - x * x * (3 - 2 * x)), charAmt: 0,
+                        hot: Color(red: 0.85, green: 1, blue: 0.92), deep: Color(red: 0.45, green: 0.78, blue: 0.68))
+    }
+
+    struct FreezeLook { var frost: Float; var cracks: Float; var alpha: Double; var scale: Double }
+    static func freezeLook(_ t: Double) -> FreezeLook {
+        let F = CritterEffect.Freeze.self
+        let crackAt = F.frost + F.hold, goneAt = crackAt + F.crack, thawAt = goneAt + F.gone
+        if t < F.frost { let x = t / F.frost; return FreezeLook(frost: Float(x * x * (3 - 2 * x)), cracks: 0, alpha: 1, scale: 1) }
+        if t < crackAt { return FreezeLook(frost: 1, cracks: 0, alpha: 1, scale: 1) }
+        if t < goneAt { return FreezeLook(frost: 1, cracks: Float((t - crackAt) / F.crack), alpha: 1, scale: 1) }
+        if t < thawAt { return FreezeLook(frost: 1, cracks: 1, alpha: 0, scale: 1) }        // shattered: only the shards are left
+        let x = min(1.0, (t - thawAt) / F.thaw)
+        return FreezeLook(frost: Float(1 - x), cracks: 0, alpha: min(1.0, x * 2.2), scale: 0.92 + 0.08 * x)   // thaws back in
+    }
+
     @ViewBuilder
     private func styled(_ content: Content, t: Double, origin o: CGPoint) -> some View {
         let lib = ShaderLibrary.bundle(.module)
         switch run.effect {
         case .burn:
-            let B = CritterEffect.Burn.self
-            let (progress, charAmt, hot, deep): (Float, Float, Color, Color) = {
-                if t < B.burn { let x = t / B.burn; return (Float(x * x * (3 - 2 * x)), 1, Color(red: 1, green: 0.82, blue: 0.35), Color(red: 0.85, green: 0.22, blue: 0.05)) }
-                if t < B.burn + B.ash { return (1, 1, .orange, .red) }
-                let x = min(1, (t - B.burn - B.ash) / B.reform)
-                return (Float(1 - x * x * (3 - 2 * x)), 0, Color(red: 0.85, green: 1, blue: 0.92), Color(red: 0.45, green: 0.78, blue: 0.68))
-            }()
+            let b = Self.burnLook(t)
             content.visualEffect { v, proxy in
-                v.layerEffect(lib.critterBurn(.float2(proxy.size), .float2(o), .float(progress), .float(Float(t)), .color(hot), .color(deep), .float(charAmt)), maxSampleOffset: .zero)
+                v.layerEffect(lib.critterBurn(.float2(proxy.size), .float2(o), .float(b.progress), .float(Float(t)),
+                                              .color(b.hot), .color(b.deep), .float(b.charAmt)), maxSampleOffset: .zero)
             }
         case .shine:
-            let p = Float(min(1, max(0, (t - 0.1) / 1.2)))
-            let pop = t < 0.9 ? 1 + 0.045 * sin(min(1, t / 0.9) * .pi) : 1
+            let p: Float = Float(min(1.0, max(0.0, (t - 0.1) / 1.2)))
+            let pop: Double = t < 0.9 ? 1.0 + 0.045 * sin(min(1.0, t / 0.9) * Double.pi) : 1.0
             content
                 .scaleEffect(pop)
                 .visualEffect { v, proxy in v.layerEffect(lib.critterShine(.float2(proxy.size), .float(p)), maxSampleOffset: .zero) }
         case .quake:
-            let k = max(0, 1 - t / 1.2), a = 9 * k * k
+            let k: Double = max(0.0, 1.0 - t / 1.2)
+            let amp: Double = 9.0 * k * k
+            let dx: Double = sin(t * 58.0) * amp
+            let dy: Double = cos(t * 47.0) * amp * 0.55
+            let tilt: Double = sin(t * 39.0) * 1.6 * k
             content
-                .offset(x: sin(t * 58) * a, y: cos(t * 47) * a * 0.55)
-                .rotationEffect(.degrees(sin(t * 39) * 1.6 * k))
+                .offset(x: dx, y: dy)
+                .rotationEffect(.degrees(tilt))
         case .freeze:
-            let F = CritterEffect.Freeze.self
-            let (frost, cracks, alpha, scale): (Float, Float, Double, Double) = {
-                if t < F.frost { let x = t / F.frost; return (Float(x * x * (3 - 2 * x)), 0, 1, 1) }
-                if t < F.frost + F.hold { return (1, 0, 1, 1) }
-                if t < F.frost + F.hold + F.crack { return (1, Float((t - F.frost - F.hold) / F.crack), 1, 1) }
-                if t < F.frost + F.hold + F.crack + F.gone { return (1, 1, 0, 1) }          // shattered: only the shards are left
-                let x = min(1, (t - F.frost - F.hold - F.crack - F.gone) / F.thaw)
-                return (Float(1 - x), 0, min(1, x * 2.2), 0.92 + 0.08 * x)                 // thaws back in
-            }()
+            let f = Self.freezeLook(t)
             content
-                .visualEffect { v, proxy in v.layerEffect(lib.critterFreeze(.float2(proxy.size), .float2(o), .float(frost), .float(cracks)), maxSampleOffset: .zero) }
-                .opacity(alpha)
-                .scaleEffect(scale)
+                .visualEffect { v, proxy in v.layerEffect(lib.critterFreeze(.float2(proxy.size), .float2(o), .float(f.frost), .float(f.cracks)), maxSampleOffset: .zero) }
+                .opacity(f.alpha)
+                .scaleEffect(f.scale)
         }
     }
 }
