@@ -22,8 +22,10 @@ public enum CritterEffect: String, Sendable, CaseIterable {
         }
     }
 
-    enum Burn { static let burn = 2.6, ash = 1.7, reform = 1.8; static var total: Double { burn + ash + reform } }
-    enum Freeze { static let frost = 1.5, hold = 0.5, crack = 0.6, gone = 0.7, thaw = 1.3; static var total: Double { frost + hold + crack + gone + thaw } }
+    /// Timings for `.burn`, so you can line things up with it (say "oops" once it's gone).
+    public enum Burn { public static let burn = 2.6, ash = 1.7, reform = 1.8; public static var total: Double { burn + ash + reform } }
+    /// Timings for `.freeze`: frosting over, holding, cracking, gone (shattered), thawing back.
+    public enum Freeze { public static let frost = 1.5, hold = 0.5, crack = 0.6, gone = 0.7, thaw = 1.3; public static var total: Double { frost + hold + crack + gone + thaw } }
 }
 
 extension Critter {
