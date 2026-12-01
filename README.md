@@ -2,6 +2,16 @@
 
 An animated mascot that lives on top of your iPhone app and reacts to what's happening: it watches people type, cheers when things work, looks worried when they don't, and walks over to point at things. Works with SwiftUI and UIKit on iOS 15 or later.
 
+## Effects on your UI (iOS 17+)
+
+Your mascot can do things to your views: set a card on fire, polish it, stomp until it shakes, or freeze it solid. Any view marked with `.critterTarget` works, and it's always put back exactly as it was:
+
+```swift
+StreakCard().critterTarget("streak")
+
+Critter.effect(.burn, on: "streak", from: "flame")   // .burn, .shine, .quake, .freeze
+```
+
 ## What it notices on its own
 
 With `autopilot` on (the default), Critter reacts without any extra code:
