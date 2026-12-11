@@ -19,9 +19,18 @@ private struct CritterTargetReader: View {
 
 public extension View {
     /// Name a view so Critter can walk to it (`Critter.point(at: "email")`) or do an effect to it (`Critter.effect(.burn, on: "streak")`).
+    /// Taps on it also count for dashboard moments ("when someone taps upgrade, celebrate").
     func critterTarget(_ id: String) -> some View {
         background(CritterTargetReader(id: id))
             .modifier(CritterEffectHost(id: id))
+            .simultaneousGesture(TapGesture().onEnded { Task { @MainActor in Critter.tapped(id) } })
+    }
+
+    /// Name a screen for dashboard moments like "when someone visits /thank-you". Put it on the screen's root view.
+    ///
+    ///     ThankYouView().critterScreen("thank-you")
+    func critterScreen(_ name: String) -> some View {
+        onAppear { Task { @MainActor in Critter.screen(name) } }
     }
 
     /// Start Critter when this view appears. Put it on your root view.

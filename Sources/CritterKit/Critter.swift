@@ -230,6 +230,24 @@ public enum Critter {
         }
     }
 
+    // MARK: - Dashboard moments
+
+    /// Tell Critter something was tapped, so moments set up on your mascot's page in the dashboard
+    /// ("when someone taps Upgrade, celebrate") run in your app too. Views marked with `.critterTarget("upgrade")`
+    /// report their taps by themselves; call this for anything else.
+    ///
+    ///     Button("Upgrade") { Critter.tapped("Upgrade"); showPaywall() }
+    public static func tapped(_ name: String) { call("rule", "click", name, targetRects()) }
+
+    /// Tell Critter which screen is showing, for dashboard moments like "when someone visits /thank-you".
+    /// `.critterScreen("thank-you")` on the screen's view does this for you.
+    public static func screen(_ name: String) { call("rule", "visit", name, targetRects()) }
+
+    /// Where every `.critterTarget` is, so a dashboard "point at Upgrade" moment can find the right view.
+    static func targetRects() -> [String: Any] {
+        CritterTargets.frames.mapValues { r in ["x": Double(r.minX), "y": Double(r.minY), "w": Double(r.width), "h": Double(r.height)] as [String: Any] }
+    }
+
     // MARK: - Helpers
 
     static func call(_ function: String, _ args: Any...) {

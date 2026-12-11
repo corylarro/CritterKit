@@ -34,7 +34,35 @@ Critter.start(.init(mascotID: "your-mascot-id", autopilot: false))              
 
 Leave it on everything and you can flip these switches on your My mascot page instead, no app update needed.
 
-For everything else (a form field that needs fixing, a purchase, a streak), it's one line, like `Critter.point(at: emailField, say: "That email looks off.")`.
+## One line each
+
+For the moments only your app knows about, it's one line:
+
+```swift
+Critter.point(at: "email", say: "That email looks off.")      // walk over to a field marked .critterTarget("email")
+Critter.celebrate(at: "streak", say: "7 days in a row!")      // cheer next to something
+Critter.moment(.firstPurchase)                                // built-in moments: welcome, purchase, streak, level-up, goal…
+Critter.play([["do": "flip"], ["do": "say", "text": "Level {level}!"]], values: ["level": 5])
+Critter.effect(.burn, on: "streak")                           // burn, shine, quake or freeze a marked view (iOS 17+)
+try await Critter.watch(success: "Saved!") { try await api.save(note) }   // thinks, then cheers or looks worried
+```
+
+## Moments from your dashboard
+
+Moments you set up on your mascot's page at critterkit.com ("when someone taps Upgrade, celebrate", "when someone visits /thank-you, say thanks") run in your app too, with no app update:
+
+```swift
+Button("Upgrade") { showPaywall() }
+    .critterTarget("upgrade")          // taps on it count as tapping "upgrade"
+
+ThankYouView()
+    .critterScreen("thank-you")        // showing it counts as visiting /thank-you
+
+Critter.tapped("Upgrade")              // or report a tap yourself, from anywhere
+```
+
+"Point at" moments walk to the `.critterTarget` with that name. The "words appear on the page" trigger is web only.
+
 
 Make your mascot at [critterkit.com](https://www.critterkit.com), then copy its id.
 
