@@ -159,8 +159,8 @@ final class CritterAutopilot: NSObject {
 
     @objc private func tookScreenshot() {
         guard on(.extras) else { return }
-        Critter.react(.love)
-        Critter.say("Ooh, did I make it in?")
+        // A camera flash, then a photo pose if the mascot has one named "photo" (otherwise a happy reaction) and a line
+        Critter.call("snap")
     }
 }
 
