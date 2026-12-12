@@ -158,7 +158,7 @@ final class CritterAutopilot: NSObject {
         Critter.react(.error, for: 3)
     }
 
-    // Screenshots: a camera flash, then a photo pose (if the mascot has one named "photo") and a line.
+    // Screenshots: a photo pose (if the mascot has one named "photo") and a line.
     // Newer iOS covers the app with a full-screen preview right after the shot, so if the app is covered,
     // wait until the preview closes and react then, when people can see it.
     private var snapWaiting: Date?

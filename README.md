@@ -20,7 +20,7 @@ With `autopilot` on (the default), Critter reacts without any extra code:
 - Password fields: it covers its eyes
 - The keyboard: it hops on top so it stays in view
 - Coming back to the app after a while: it waves
-- Screenshots: a camera flash and a photo pose (paint a custom pose named `photo`), with a line like "Get my good side!"
+- Screenshots: a photo pose (paint a custom pose named `photo`), with a line like "Get my good side!"
 - Losing the connection and getting it back
 - Error alerts your app shows ("Couldn't save", "Incorrect password"). Confirmations like "Delete this?" are left alone.
 
