@@ -34,6 +34,7 @@ final class CritterAutopilot: NSObject {
         nc.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(tookScreenshot), name: UIApplication.userDidTakeScreenshotNotification, object: nil)
+        nc.addObserver(self, selector: #selector(backFromPreview), name: UIApplication.didBecomeActiveNotification, object: nil)
         nc.addObserver(self, selector: #selector(textChanged(_:)), name: UITextField.textDidChangeNotification, object: nil)
         nc.addObserver(self, selector: #selector(textChanged(_:)), name: UITextView.textDidChangeNotification, object: nil)
         let m = NWPathMonitor()
@@ -157,10 +158,27 @@ final class CritterAutopilot: NSObject {
         Critter.react(.error, for: 3)
     }
 
+    // Screenshots: a camera flash, then a photo pose (if the mascot has one named "photo") and a line.
+    // Newer iOS covers the app with a full-screen preview right after the shot, so if the app is covered,
+    // wait until the preview closes and react then, when people can see it.
+    private var snapWaiting: Date?
+
     @objc private func tookScreenshot() {
         guard on(.extras) else { return }
-        // A camera flash, then a photo pose if the mascot has one named "photo" (otherwise a happy reaction) and a line
-        Critter.call("snap")
+        snapWaiting = Date()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard let self, self.snapWaiting != nil, UIApplication.shared.applicationState == .active else { return }
+            self.snapWaiting = nil
+            Critter.call("snap")
+        }
+    }
+
+    @objc private func backFromPreview() {
+        guard let at = snapWaiting else { return }
+        snapWaiting = nil
+        guard Date().timeIntervalSince(at) < 120 else { return }
+        Task { @MainActor in try? await Task.sleep(nanoseconds: 350_000_000); Critter.call("snap") }
     }
 }
 
