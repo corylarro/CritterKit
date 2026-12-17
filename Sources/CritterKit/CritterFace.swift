@@ -17,7 +17,14 @@ import WebKit
 ///     CritterFace(controller: face)
 ///     face.react(.success); face.say("Saved!")
 public struct CritterFace: View {
-    public enum Framing: String { case face, head }
+    public enum Framing: String {
+        /// A close-up that fills a header.
+        case face
+        /// The whole head, for avatars.
+        case head
+        /// The whole mascot standing, sized to fit: for success, loading and empty screens.
+        case body
+    }
 
     let mascotID: String?
     let framing: Framing
@@ -26,7 +33,7 @@ public struct CritterFace: View {
 
     /// - Parameters:
     ///   - mascotID: The painted mascot to show. Leave it out to use the one passed to `Critter.start`.
-    ///   - framing: `.face` fills a header with a close-up; `.head` fits the whole head, for avatars.
+    ///   - framing: `.face` fills a header with a close-up; `.head` fits the whole head, for avatars; `.body` shows the whole mascot.
     ///   - leansOut: Now and then the mascot ducks, then pops up with its hands on the bottom edge and looks down at your content.
     ///     Needs the lean-out pose from the free pose pack.
     public init(_ mascotID: String? = nil, framing: Framing = .face, leansOut: Bool = false, controller: CritterFaceController? = nil) {
