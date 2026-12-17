@@ -80,7 +80,7 @@ CritterLoadingScreen(title: "Building your plan", tips: ["Looking at your spendi
 CritterErrorScreen(title: "Lost the connection", message: "Your changes are saved on this phone.") { await sync() }
 ```
 
-`CritterFace(framing: .body)` puts the whole mascot in any view, standing, sized to fit.
+`CritterFace(framing: .body)` puts the whole mascot in any view, standing, sized to fit. For long lists (chat rows, comments), `CritterAvatarImage()` is a still picture of its head that costs almost nothing to show.
 
 ### The pose pack
 
