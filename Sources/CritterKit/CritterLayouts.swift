@@ -272,8 +272,14 @@ public struct CritterAssistantChat: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         ForEach(messages) { m in
-                            HStack {
+                            HStack(alignment: .bottom, spacing: 8) {
                                 if m.fromUser { Spacer(minLength: 50) }
+                                if !m.fromUser {
+                                    CritterAvatarImage()
+                                        .frame(width: 26, height: 26)
+                                        .background(Circle().fill(tint.opacity(0.06)))
+                                        .clipShape(Circle())
+                                }
                                 Text(m.text)
                                     .font(.body)
                                     .padding(.horizontal, 14).padding(.vertical, 10)
