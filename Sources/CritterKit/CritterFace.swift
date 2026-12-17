@@ -71,6 +71,12 @@ public final class CritterFaceController: ObservableObject {
     /// Lean out over the bottom edge right now (needs `leansOut: true` and the lean-out pose).
     public func leanOut() { send("Pip.peer") }
     public func look(at point: CGPoint) { send("Pip.lookAt", Double(point.x), Double(point.y)) }
+    /// Cover its eyes, for example while a password is typed.
+    public func coverEyes(_ covered: Bool = true) { send("Pip.cover", covered) }
+    /// Hold up a sign with your text (pose pack).
+    public func sign(_ text: String, for seconds: TimeInterval = 3.4) { send("Pip.sign", text, Int(seconds * 1000)) }
+    /// A thumbs up (pose pack).
+    public func thumbsUp(say text: String? = nil) { send("Pip.thumbsUp", text ?? "") }
 
     func attached(_ web: CritterFaceWebView) {
         self.web = web
