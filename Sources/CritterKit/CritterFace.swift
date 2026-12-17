@@ -47,7 +47,7 @@ public struct CritterFace: View {
         GeometryReader { geo in
             // When it leans out, its hands rest a little past the bottom edge, so the web view reaches below the frame
             let overhang: CGFloat = leansOut ? min(36, geo.size.height * 0.14) : 0
-            CritterFaceWeb(mascotID: mascotID ?? CritterOverlay.shared.currentConfiguration.mascotID,
+            CritterFaceWeb(mascotID: mascotID ?? CritterOverlay.shared.currentConfiguration.mascotID, usesAppMascot: mascotID == nil,
                            framing: framing, leansOut: leansOut, frameHeight: geo.size.height, overhang: overhang, controller: controller)
                 .frame(width: geo.size.width, height: geo.size.height + overhang, alignment: .top)
         }
@@ -97,9 +97,19 @@ final class CritterFaceWebView: WKWebView, WKNavigationDelegate {
         return super.hitTest(point, with: event)
     }
 
+    var usesAppMascot = false
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        // No mascot ID given and Critter.start hasn't run yet: wait for it (up to 10 seconds) instead of showing the drawn default
+        if usesAppMascot, initConfig["mascot"] == nil { waitForAppMascot(tries: 40); return }
         sendInit()
+    }
+
+    private func waitForAppMascot(tries: Int) {
+        if let id = CritterOverlay.shared.currentConfiguration.mascotID { initConfig["mascot"] = id; sendInit(); return }
+        guard tries > 0 else { sendInit(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.waitForAppMascot(tries: tries - 1) }
     }
 
     func sendInit() {
@@ -116,6 +126,7 @@ final class CritterFaceWebView: WKWebView, WKNavigationDelegate {
 
 struct CritterFaceWeb: UIViewRepresentable {
     let mascotID: String?
+    var usesAppMascot = false
     let framing: CritterFace.Framing
     let leansOut: Bool
     let frameHeight: CGFloat
@@ -154,8 +165,9 @@ struct CritterFaceWeb: UIViewRepresentable {
 
     private func configure(_ web: CritterFaceWebView) {
         web.frameHeight = frameHeight
+        web.usesAppMascot = usesAppMascot
         var c: [String: Any] = ["framing": framing.rawValue, "peer": leansOut, "height": Double(frameHeight), "sleepAfter": 0]
-        if let mascotID { c["mascot"] = mascotID }
+        if let id = mascotID ?? (web.initConfig["mascot"] as? String) { c["mascot"] = id }
         web.initConfig = c
     }
 }
