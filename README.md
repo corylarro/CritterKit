@@ -65,6 +65,16 @@ CritterFace(framing: .head, controller: face)
 face.react(.thinking); face.say("Let me check…")
 ```
 
+### Ready-made screens
+
+Three screens with the mascot already wired in. Pass your own text and colors, or copy the source and change anything:
+
+```swift
+CritterGreetingHeader(title: "Ready for a quiet ten minutes?", chips: ["6 day streak"], buttonTitle: "Start session") { start() }
+CritterEmptyState(title: "Nothing on your list yet", message: "Add one small thing.", buttonTitle: "Add your first task") { add() }
+CritterSuccessScreen(title: "Workout complete", message: "Four this week.", stats: [("32", "minutes"), ("4", "this week")]) { dismiss() }
+```
+
 ### The pose pack
 
 Every new mascot gets nine extra poses painted for free. The cheer, the shrug and covering its eyes on password fields happen on their own. These are one line each:
