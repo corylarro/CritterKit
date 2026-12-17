@@ -47,6 +47,23 @@ Critter.effect(.burn, on: "streak")                           // burn, shine, qu
 try await Critter.watch(success: "Saved!") { try await api.save(note) }   // thinks, then cheers or looks worried
 ```
 
+### A face in your layout
+
+The floating mascot is one option. `CritterFace` puts the mascot inside your own views: a big close-up for a header, or a head for an avatar. Its eyes follow touches, it blinks and reacts.
+
+```swift
+CritterFace(framing: .face, leansOut: true)     // header; now and then it leans out over the bottom edge, hands on it
+    .frame(height: 280)
+
+CritterFace(framing: .head)                     // avatar, for an assistant chat or a profile
+    .frame(width: 44, height: 44)
+    .clipShape(Circle())
+
+@StateObject var face = CritterFaceController()
+CritterFace(framing: .head, controller: face)
+face.react(.thinking); face.say("Let me check…")
+```
+
 ### The pose pack
 
 Every new mascot gets nine extra poses painted for free. The cheer, the shrug and covering its eyes on password fields happen on their own. These are one line each:
