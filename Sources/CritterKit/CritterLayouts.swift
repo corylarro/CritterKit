@@ -411,14 +411,14 @@ public struct CritterErrorScreen: View {
     let fixedTitle: String
     let fixedMessage: String
     let tint: Color
-    let retry: () async -> Bool
+    let retry: @MainActor () async -> Bool
     @StateObject private var face = CritterFaceController()
     @State private var trying = false
     @State private var fixed = false
 
     public init(title: String, message: String, buttonTitle: String = "Try again", fixedTitle: String = "All good",
                 fixedMessage: String = "Everything is back to normal.", tint: Color = Color(red: 0.94, green: 0.39, blue: 0.24),
-                retry: @escaping () async -> Bool) {
+                retry: @escaping @MainActor () async -> Bool) {
         self.title = title
         self.message = message
         self.buttonTitle = buttonTitle
