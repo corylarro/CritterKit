@@ -1,5 +1,7 @@
 import UIKit
 import Network
+import StoreKit
+import ObjectiveC
 
 /// Watches the app and lets Critter react by itself:
 /// typing in a field, password fields, the keyboard, coming back to the app, screenshots,
@@ -45,6 +47,8 @@ final class CritterAutopilot: NSObject {
         m.start(queue: DispatchQueue(label: "critterkit.network"))
         monitor = m
         CritterAlertWatch.install()
+        CritterRefreshWatch.install()
+        CritterPurchaseWatch.shared.start()
     }
 
     func stop() {
@@ -55,6 +59,7 @@ final class CritterAutopilot: NSObject {
         monitor = nil
         offline = nil
         offlineTask?.cancel()
+        CritterPurchaseWatch.shared.stop()
     }
 
     // MARK: Fields
@@ -191,6 +196,37 @@ final class CritterAutopilot: NSObject {
         return nil
     }
 
+    // Purchases: a cheer and a thank you once one goes through (a sign, if the mascot has the pose pack).
+    private var lastPurchase: Date?
+    func purchased() {
+        guard running, on(.purchases) else { return }
+        if let t = lastPurchase, Date().timeIntervalSince(t) < 8 { return }   // restores and renewals can arrive in a burst
+        lastPurchase = Date()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            Critter.react(.success, for: 2.4)
+            Critter.sign("Thank you!", for: 3)
+        }
+    }
+
+    // Pull to refresh: thinks while it runs, back to normal when it's done.
+    private var refreshing: Set<ObjectIdentifier> = []
+    @objc func refreshStarted(_ control: UIRefreshControl) {
+        guard running, on(.refresh) else { return }
+        let id = ObjectIdentifier(control)
+        guard !refreshing.contains(id) else { return }
+        refreshing.insert(id)
+        Critter.set(.thinking)
+        Task { @MainActor [weak self, weak control] in
+            for _ in 0..<150 {   // up to 30 seconds
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard let control, control.isRefreshing else { break }
+            }
+            self?.refreshing.remove(id)
+            Critter.set(.idle)
+        }
+    }
+
     // Screenshots: a photo pose (if the mascot has one named "photo") and a line.
     // Newer iOS covers the app with a full-screen preview right after the shot, so if the app is covered,
     // wait until the preview closes and react then, when people can see it.
@@ -234,5 +270,55 @@ enum CritterAlertWatch {
         guard let original = class_getInstanceMethod(cls, #selector(UIViewController.present(_:animated:completion:))),
               let hook = class_getInstanceMethod(cls, #selector(UIViewController.critter_present(_:animated:completion:))) else { return }
         method_exchangeImplementations(original, hook)
+    }
+}
+
+// Purchases: listens to the payment queue (it also sees StoreKit 2 purchases). It never finishes or changes a transaction;
+// your own code still does that.
+final class CritterPurchaseWatch: NSObject, SKPaymentTransactionObserver {
+    static let shared = CritterPurchaseWatch()
+    private var added = false
+
+    func start() {
+        guard !added else { return }
+        added = true
+        SKPaymentQueue.default().add(self)
+    }
+
+    func stop() {
+        guard added else { return }
+        added = false
+        SKPaymentQueue.default().remove(self)
+    }
+
+    func paymentQueue(_ queue: SKPaymentQueue, updatedTransactions transactions: [SKPaymentTransaction]) {
+        guard transactions.contains(where: { $0.transactionState == .purchased }) else { return }
+        Task { @MainActor in CritterAutopilot.shared.purchased() }
+    }
+}
+
+// Pull to refresh: each refresh control the app shows (UIKit, or SwiftUI .refreshable) tells the autopilot when it starts.
+extension UIRefreshControl {
+    @objc func critter_didMoveToWindow() {
+        critter_didMoveToWindow()
+        if window != nil { addTarget(CritterAutopilot.shared, action: #selector(CritterAutopilot.refreshStarted(_:)), for: .valueChanged) }
+    }
+}
+
+@MainActor
+enum CritterRefreshWatch {
+    private static var installed = false
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let cls: AnyClass = UIRefreshControl.self
+        let original = #selector(UIView.didMoveToWindow), hooked = #selector(UIRefreshControl.critter_didMoveToWindow)
+        guard let o = class_getInstanceMethod(cls, original), let h = class_getInstanceMethod(cls, hooked) else { return }
+        // give UIRefreshControl its own didMoveToWindow first, so other views are never touched
+        if class_addMethod(cls, original, method_getImplementation(h), method_getTypeEncoding(h)) {
+            class_replaceMethod(cls, hooked, method_getImplementation(o), method_getTypeEncoding(o))
+        } else {
+            method_exchangeImplementations(o, h)
+        }
     }
 }

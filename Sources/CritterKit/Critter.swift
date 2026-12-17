@@ -321,15 +321,21 @@ public struct CritterAutopilotOptions: OptionSet, Sendable, ExpressibleByBoolean
     public static let welcome = CritterAutopilotOptions(rawValue: 1 << 6)
     /// Small touches, like posing for screenshots.
     public static let extras = CritterAutopilotOptions(rawValue: 1 << 7)
+    /// Cheers and says thank you when an in-app purchase goes through.
+    public static let purchases = CritterAutopilotOptions(rawValue: 1 << 8)
+    /// Thinks while pull-to-refresh runs.
+    public static let refresh = CritterAutopilotOptions(rawValue: 1 << 9)
 
-    public static let all: CritterAutopilotOptions = [.typing, .problems, .connection, .welcome, .extras]
+    public static let all: CritterAutopilotOptions = [.typing, .problems, .connection, .welcome, .extras, .purchases, .refresh]
     /// Helpful, never chatty.
     public static let minimal: CritterAutopilotOptions = [.typing, .connection]
 
     /// From the switch names the web and the My mascot page use. Names that only apply on the web are skipped.
     init(names: [String]) {
-        let map: [String: CritterAutopilotOptions] = ["typing": .typing, "problems": .problems, "connection": .connection, "welcome": .welcome, "extras": .extras]
+        let map: [String: CritterAutopilotOptions] = ["typing": .typing, "problems": .problems, "connection": .connection, "welcome": .welcome, "purchases": .purchases, "refresh": .refresh, "extras": .extras]
         self = names.reduce(into: []) { set, name in if let o = map[name] { set.insert(o) } }
+        // the web page has no switches for these yet, so they follow "extras"
+        if contains(.extras) { insert([.purchases, .refresh]) }
     }
 }
 

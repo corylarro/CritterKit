@@ -21,6 +21,8 @@ With `autopilot` on (the default), Critter reacts without any extra code:
 - The keyboard: it hops on top so it stays in view
 - Coming back to the app after a while: it waves, or peeks over your tab bar with its hands on the edge
 - Sheets sliding up: now and then it peeks over the top of the sheet
+- In-app purchases: it cheers and holds up a "Thank you!" sign (it only watches; your code still finishes the transaction)
+- Pull to refresh: it thinks while the refresh runs
 - Screenshots: a photo pose (paint a custom pose named `photo`), with a line like "Get my good side!"
 - Losing the connection, and holding up a "Back online!" sign when it returns
 - Error alerts your app shows ("Couldn't save", "Incorrect password"). Confirmations like "Delete this?" are left alone.
