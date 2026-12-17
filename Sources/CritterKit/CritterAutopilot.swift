@@ -117,8 +117,13 @@ final class CritterAutopilot: NSObject {
         backgroundedAt = nil
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)
-            Critter.react(.wave)
-            Critter.say("Welcome back!")
+            // peek over the tab bar if there is one (pose pack); otherwise a wave
+            if let bar = CritterAutopilot.visibleTabBar(), Int.random(in: 0..<2) == 0 {
+                Critter.peek(from: bar, say: "Welcome back!")
+            } else {
+                Critter.react(.wave)
+                Critter.say("Welcome back!")
+            }
         }
     }
 
@@ -139,8 +144,7 @@ final class CritterAutopilot: NSObject {
                 Critter.say("We're offline. I'll wait right here.", for: 2.8)
             }
         } else if was, on(.connection) {
-            Critter.react(.success, for: 1.8)
-            Critter.say("We're back online!", for: 1.6)
+            Critter.sign("Back online!", for: 2.6)
         }
     }
 
@@ -148,7 +152,9 @@ final class CritterAutopilot: NSObject {
 
     /// An alert the app is about to show. Only ones that read like a problem get a reaction; confirmations ("Delete this?") don't.
     func presenting(_ controller: UIViewController) {
-        guard running, on(.problems), let alert = controller as? UIAlertController, alert.preferredStyle == .alert else { return }
+        guard running else { return }
+        if !(controller is UIAlertController) { sheetShown(controller); return }
+        guard on(.problems), let alert = controller as? UIAlertController, alert.preferredStyle == .alert else { return }
         let text = [alert.title, alert.message].compactMap { $0 }.joined(separator: " ").lowercased()
             .replacingOccurrences(of: "\u{2019}", with: "'")
         let problem = ["error", "failed", "failure", "couldn't", "could not", "can't", "cannot", "unable", "invalid",
@@ -156,6 +162,33 @@ final class CritterAutopilot: NSObject {
                        "no internet", "offline", "timed out", "not allowed", "isn't available", "unavailable"]
         guard problem.contains(where: { text.contains($0) }) else { return }
         Critter.react(.error, for: 3)
+    }
+
+    // Sheets: now and then the mascot peeks over the top edge of a sheet once it has slid up (pose pack).
+    private var sheetPeeks = 0
+    private func sheetShown(_ controller: UIViewController) {
+        guard on(.extras), sheetPeeks < 2, Int.random(in: 0..<3) == 0 else { return }
+        let style = controller.modalPresentationStyle
+        guard style == .pageSheet || style == .formSheet || style == .automatic else { return }
+        Task { @MainActor [weak self, weak controller] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard let self, self.running, let view = controller?.view, view.window != nil, controller?.isBeingDismissed == false else { return }
+            let r = view.convert(view.bounds, to: nil)
+            guard r.minY > 40, r.height > 200 else { return }   // a full-screen cover has no edge to peek over
+            self.sheetPeeks += 1
+            Critter.peek(from: view)
+        }
+    }
+
+    static func visibleTabBar() -> UIView? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.filter { !($0 is CritterWindow) && !$0.isHidden }
+        func find(_ v: UIView) -> UITabBar? {
+            if let t = v as? UITabBar, !t.isHidden, t.alpha > 0.01, t.window != nil { return t }
+            for s in v.subviews { if let t = find(s) { return t } }
+            return nil
+        }
+        for w in windows where w.isKeyWindow { if let t = find(w) { return t } }
+        return nil
     }
 
     // Screenshots: a photo pose (if the mascot has one named "photo") and a line.

@@ -19,9 +19,10 @@ With `autopilot` on (the default), Critter reacts without any extra code:
 - Typing in any text field: its eyes follow the caret
 - Password fields: it covers its eyes
 - The keyboard: it hops on top so it stays in view
-- Coming back to the app after a while: it waves
+- Coming back to the app after a while: it waves, or peeks over your tab bar with its hands on the edge
+- Sheets sliding up: now and then it peeks over the top of the sheet
 - Screenshots: a photo pose (paint a custom pose named `photo`), with a line like "Get my good side!"
-- Losing the connection and getting it back
+- Losing the connection, and holding up a "Back online!" sign when it returns
 - Error alerts your app shows ("Couldn't save", "Incorrect password"). Confirmations like "Delete this?" are left alone.
 
 Want less? Pick what it reacts to:
