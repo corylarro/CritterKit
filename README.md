@@ -47,6 +47,19 @@ Critter.effect(.burn, on: "streak")                           // burn, shine, qu
 try await Critter.watch(success: "Saved!") { try await api.save(note) }   // thinks, then cheers or looks worried
 ```
 
+### The pose pack
+
+Every new mascot gets nine extra poses painted for free. The cheer, the shrug and covering its eyes on password fields happen on their own. These are one line each:
+
+```swift
+Critter.sign("Saved!")                                        // holds up a sign with your text on it
+Critter.thumbsUp(say: "Looks good.")
+Critter.sit(on: "planCard", say: "Comfy.")                    // sits on the top edge, legs hanging over
+Critter.pointDown(at: "upgrade", say: "This one!")            // stands above it and points down
+Critter.peek(from: "tipCard", cornerRadius: 18)               // hands on the top edge, peeking over it
+Critter.peek(from: "tipCard", side: .right, say: "Psst.")     // leans out from behind its side
+```
+
 ## Moments from your dashboard
 
 Moments you set up on your mascot's page at critterkit.com ("when someone taps Upgrade, celebrate", "when someone visits /thank-you, say thanks") run in your app too, with no app update:

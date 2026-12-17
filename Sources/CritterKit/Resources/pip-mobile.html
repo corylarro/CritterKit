@@ -317,10 +317,10 @@ class Mascot{
     inp.addEventListener('blur',()=>{this.focusEl=null;if(secret)setTimeout(()=>{if(document.activeElement!==inp&&!(document.activeElement&&document.activeElement.dataset&&'pipKeep' in document.activeElement.dataset))this.cover(false)},0)});
     return this}
   say(text,{speed=40,hold=2600}={}){this.lastAct=performance.now();if(!this.bubble)return;
-    const tok=++this.sayToken,b=this.bubble;b.textContent='';b.classList.add('show');let i=0;
+    const tok=++this.sayToken,b=this.bubble;b.textContent='';const shown=document.createElement('span'),rest=document.createElement('span');rest.style.visibility='hidden';rest.textContent=text;b.append(shown,rest);b.classList.add('show');let i=0;
     const tick=()=>{if(tok!==this.sayToken)return;
       if(i>=text.length){this.talk.t=0;setTimeout(()=>{if(tok===this.sayToken)b.classList.remove('show')},hold);return}
-      const ch=text[i++];b.textContent=text.slice(0,i);
+      const ch=text[i++];shown.textContent=text.slice(0,i);rest.textContent=text.slice(i);
       this.talk.t=/[aeiouy]/i.test(ch)?.95:/\s/.test(ch)?.05:/[.,!?]/.test(ch)?0:.4;
       setTimeout(tick,/[.,!?]/.test(ch)?speed*4:speed)};tick()}
   burst(kind){if(RM<1)return;const NS='http://www.w3.org/2000/svg';
@@ -547,7 +547,7 @@ const FSTATES={idle:{},thinking:{curve:.08,mouthW:.6,browY:-.25},success:{happy:
   confused:{browTilt:-8,curve:-.15,mouthW:.6},giggle:{happy:1,curve:1,mouthOpen:.45,blush:1}};
 const STATES={idle:{},thinking:{look:[.5,-.85],tilt:-3},success:{happy:1},error:{worried:1},surprised:{surprised:1},talking:{},
   sleeping:{blink:1,tilt:4,zzz:1},love:{happy:1},wave:{happy:.7},confused:{confused:1,tilt:7,q:1},giggle:{happy:1},
-  dance:{happy:1},sad:{worried:1,tilt:-2,look:[0,.75]},peek:{look:[0,-.7]}};
+  dance:{happy:1},sad:{worried:1,tilt:-2,look:[0,.75]},peek:{look:[0,-.7]},ok:{happy:.6}};
 class PaintRig{
   constructor(canvas,{bubble,onState,fit,sleepAfter,pad,padTop}={}){
     this.fit=fit||0;this.pad=pad||0;this.padTop=padTop||0;this.sleepAfter=sleepAfter===undefined?20000:sleepAfter;this.cfg={name:'',greeting:'Hi there!'};this._ls=[];this.focusLook=0;
@@ -557,7 +557,7 @@ class PaintRig{
       lookX:new Spring(0,120,16),lookY:new Spring(0,120,16),tilt:new Spring(0,90,12),lean:new Spring(0,90,12),zzz:new Spring(0),q:new Spring(0)};
     for(const [k,v0] of Object.entries(FBASE))this.s['f_'+k]=new Spring(v0,170,20);
     this.squash=new Spring(1,320,13);this.sink=new Spring(0,150,17);this.slump=new Spring(0,120,14);this.groove=new Spring(0,90,12);this.state='idle';this.look=[0,0];this.timer=null;this.cover=false;
-    this.stretch=new Spring(0,38,7.5);this.grow=new Spring(1,46,7);this.fx=[];this.fadeV=1;this.props=[];this.sway=new Spring(0,60,8);this.walkDir=0;this.walkT=0;this.nextIdle=performance.now()+7000;this.yawnUntil=0;this.yawned=false;this.idleLook=0;this.idleTilt=0;
+    this.bendX=new Spring(0,70,6.5);this.sideT=new Spring(0,90,11);this.sill=0;this.jig=new Spring(0,210,9);this.stretch=new Spring(0,38,7.5);this.grow=new Spring(1,46,7);this.fx=[];this.fadeV=1;this.props=[];this.sway=new Spring(0,60,8);this.walkDir=0;this.walkT=0;this.nextIdle=performance.now()+7000;this.yawnUntil=0;this.yawned=false;this.idleLook=0;this.idleTilt=0;
     this.jumpY=0;this.jumpV=0;this.shake=0;this.t=0;this.nextBlink=1.2;this.blinkStart=-1;this.parts=[];this.pokes=[];this.lastAct=performance.now();this.lastPointer=0;this.nextGlance=0;
     const on=(t,ev,fn,o)=>{t.addEventListener(ev,fn,o);this._ls.push([t,ev,fn,o])};
     this._resize();on(window,'resize',()=>this._resize());
@@ -568,7 +568,9 @@ class PaintRig{
     this._iv=setInterval(()=>this._tick(),250);
     this._last=performance.now();this._raf=requestAnimationFrame(this._frame.bind(this));
   }
-  _resize(){const r=this.cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.5);this.cv.width=Math.round(r.width*dpr);this.cv.height=Math.round(r.height*dpr);this.dpr=dpr;this.W=r.width;this.H=r.height}
+  _resize(){const r=this.cv.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2.5);this.cv.width=Math.round(r.width*dpr);this.cv.height=Math.round(r.height*dpr);this.dpr=dpr;
+    // view: draw as if on a bigger virtual canvas (W css px wide) shifted by ox,oy, so a close-up stays sharp without a huge canvas
+    const V=this.view;if(V){this.W=V.W;this.H=V.W*1.624/1.8}else{this.W=r.width;this.H=r.height}}
   destroy(){this._dead=true;cancelAnimationFrame(this._raf);clearInterval(this._iv);clearTimeout(this.timer);clearTimeout(this._hopT);if(this._ro)this._ro.disconnect();this._ls.forEach(([t,ev,fn,o])=>t.removeEventListener(ev,fn,o))}
   get lean(){return this.s.lean.t}set lean(v){this.s.lean.t=v}
   /* Typing: a small hop at most ~2.5 times a second, softer while typing fast, so quick typing doesn't look jittery */
@@ -577,7 +579,7 @@ class PaintRig{
   walkStart(dir){this.walkDir=dir||1e-4;this.walkT=0;this.step=null;this.squash.v-=1.4*RM;this._act()}
   walkStop(){if(!this.walkDir)return;this.walkDir=0;this.step=null;this.squash.v-=1.5*RM;this.emote('dust',5)}
   // hop-walk: the page moves the mascot in little hops and tells us where we are in each one
-  stepPhase(i,p){if(this.step&&i!==this.step.i){this.squash.v-=.6*RM;if(i%2===0)this.emote('dust',2)}this.step={i,p}}
+  stepPhase(i,p){if(this.step&&i!==this.step.i){this.squash.v-=.6*RM;this.jig.v+=1.2*RM;if(i%2===0)this.emote('dust',2)}this.step={i,p}}
   // small things it does on its own when nobody's interacting, so it never looks like a loop
   _idleAction(now){const a=pick(['look','look','stretch','bounce','sway']);
     if(a==='look'){const s=Math.random()<.5?-1:1;this.look=[.95*s,.05];this.idleTilt=5*s;this.idleLook=now+2600;setTimeout(()=>{if(this.state==='idle'){this.look=[-.95*s,.05];this.idleTilt=-5*s}},900);setTimeout(()=>{this.idleTilt=0;if(this.state==='idle')this.look=[0,0]},1900)}
@@ -587,7 +589,9 @@ class PaintRig{
   _yawn(){this.yawned=true;this.yawnUntil=performance.now()+1700;this.stretch.t=1;setTimeout(()=>{this.stretch.t=0},1100)}
   point(x,y){const r=this.cv.getBoundingClientRect(),side=x<r.left+r.width/2?'L':'R';this.lookAt(x,y);this.focusLook=performance.now()+2600;
     const PRp=this.poseRoles&&this.poseRoles.point&&this.poses&&this.poses[this.poseRoles.point];   // a custom pose picked to stand in for pointing
-    if(PRp||(this.full&&this.full['point'+side])){this.pointSide=side;this.pointUntil=performance.now()+3400;this.squash.v-=1.6;this.s.lean.t=0}
+    // a target well below the mascot gets the point-down pose, if it has one
+    const dyP=y-(r.top+r.height*.55),dxP=x-(r.left+r.width/2),PRd=this.poseRoles&&this.poseRoles.pointdown&&this.poses&&this.poses[this.poseRoles.pointdown];this.pointDown=!!PRd&&dyP>Math.abs(dxP)*1.1&&dyP>40;
+    if(this.pointDown||PRp||(this.full&&this.full['point'+side])){this.pointSide=side;this.pointUntil=performance.now()+3400;this.squash.v-=1.6;this.s.lean.t=0}
     else{this.s.lean.t=(side==='L'?-1:1)*6;clearTimeout(this._pt);this._pt=setTimeout(()=>{this.s.lean.t=0},1400)}}
   unpoint(){this.s.lean.t=0;this.pointSide=null}
   lookAtCaret(inp){const r=inp.getBoundingClientRect(),cs=getComputedStyle(inp);const m=PaintRig._m||(PaintRig._m=document.createElement('canvas').getContext('2d'));m.font=cs.font;
@@ -622,20 +626,56 @@ class PaintRig{
     x.fillStyle=gr;x.fillRect(-pw/2,-pw/2,pw,pw);x.restore();return {c,x:px,y:py}}
   setState(n){clearTimeout(this.timer);this._enter(n)}
   react(n,ms=2300){this.lastAct=performance.now();this._enter(n);clearTimeout(this.timer);this.timer=setTimeout(()=>this._enter('idle'),ms)}
-  _enter(n){if(!STATES[n])return;if(n!==this.state)this.squash.v-=1.8;this.state=n;this.onState(n);
+  _enter(n){if(!STATES[n])return;if(n!==this.state){this.squash.v-=1.8;this.jig.v+=1.6*RM}this.state=n;this.onState(n);
     if(n==='success'){this.hop(360);setTimeout(()=>this.hop(250),560);this.burst('confetti');this.emote('spark')}
     if(n==='error'){this.shake=10;this.squash.v-=3;this.emote('sweat')}
     if(n==='surprised'){this.hop(220);this.squash.v+=2;this.emote('bang')}
     if(n==='love')this.burst('hearts');if(n==='wave')this.hop(140);if(n==='dance')this.hop(220);if(n==='sad')this.squash.v+=1.5}
-  lookAt(x,y){const r=this.cv.getBoundingClientRect();if(!r.width)return;this.look=[clamp((x-(r.left+r.width/2))/(r.width*.7),-1,1),clamp((y-(r.top+r.height*.45))/(r.height*.8),-1,1)]}
+  // Lean out of the window (framed headers with the peer attribute): ducks below the edge, pops back up as the painted
+  // lean-out pose with its hands on the edge, looks down at the page for a moment, then goes back to normal
+  peer(ms=2600){if(!this.leanImg||!this.sill||RM<1||this._peer)return;this._peer={t0:performance.now(),ms};this._act&&this._act()}
+  _softBlit(M,L,B,dt,t,v){const ctx=this.ctx,now=performance.now(),P=this._peer;let sinkE=0,popE=0;
+    if(P){const e=now-P.t0,D=P.ms+620,o=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),spr=x=>x<=0?0:1-Math.exp(-5.5*x)*Math.cos(8.5*x);
+      sinkE=e<240?o(e/240):e<D+240?1:1-o((e-D-240)/380);popE=e<240?0:e<D?spr((e-240)/520):1-o((e-D)/240);
+      if(e>D+640)this._peer=null}
+    if(sinkE>0)M=M.translate(0,B.h*.95*sinkE);
+    const sill=this.sill?this.sill*this.dpr:0;
+    if(sill){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();ctx.rect(0,0,this.cv.width,sill);ctx.clip()}
+    if(sinkE<.999)this._blitStrips(M,L,B,dt,t,v,1e9);else{this.bendX.step(dt);this.jig.step(dt)}
+    if(sill)ctx.restore();
+    if(popE>.001&&this.leanImg){const f=this.faceRect(),V=this.view||{ox:0,oy:0},I=this.leanImg;if(!f)return;
+      let w=Math.min(Math.max(f.w*1.6,f.body.w*1.5),this.leanMaxW||1e9),h=w*I.height/I.width;const room=(this.sill+w*.05)-8;if(this.view&&h>room){w*=room/h;h=room}const cx=this.leanX!=null?this.leanX:V.ox+f.x+f.w/2,lip=w*.05,bot=this.sill+lip,y=bot-h+(1-Math.min(popE,1))*h*1.05,_lb=(this.leanBox={w,h,top:bot-h}),
+        sq=1+(popE-1)*.35,sway=0;
+      ctx.save();ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.beginPath();ctx.rect(0,0,this.cv.width,bot);ctx.clip();
+      ctx.translate(cx,bot);ctx.rotate(sway*Math.PI/180);ctx.scale(1/Math.max(.85,sq),Math.max(.85,sq));ctx.globalAlpha=this.fadeV;ctx.imageSmoothingQuality='high';
+      ctx.drawImage(I,-w/2,y-bot,w,h);ctx.restore()}}
+  _blitStrips(M,L,B,dt,t,v,maxY){const ctx=this.ctx,oc=this._oc;ctx.setTransform(M);ctx.globalAlpha=this.fadeV;
+    const walking=!!this.walkDir,idle=this.state==='idle'&&!walking;
+    // the top trails behind a walk, follows the eyes a little, and drifts when idle
+    this.bendX.t=(walking?-Math.sign(this.walkDir)*.075:0)+v.lookX*.035+(idle?Math.sin(t*.63)*.012:0)-(this.lean||0)*.002;
+    const bend=(dt?this.bendX.step(dt):this.bendX.x)*RM,jig=(dt?this.jig.step(dt):this.jig.x)*RM,breathe=Math.sin(t*2.2)*.006*RM;
+    const foot=B.y+B.h,top=Math.max(-L,foot-B.h*1.75),bot=Math.min(L,foot+L*.02),N=Math.max(18,Math.min(40,Math.round((bot-top)/6))),hh=(bot-top)/N,cx=B.x+B.w/2;
+    if(RM<1){ctx.drawImage(oc,-L/2,-L);return}
+    for(let i=0;i<N;i++){const y0=top+i*hh;if(y0>maxY)break;const ym=y0+hh/2,h=clamp((foot-ym)/B.h,0,1.75),hc=Math.min(h,1);
+      const off=bend*B.w*Math.pow(h,1.8),bulge=jig*.018*Math.sin(Math.PI*hc)+breathe*Math.sin(Math.PI*hc*.85),dy=-jig*.012*B.h*hc*(1-hc)*4,sc=1+bulge;
+      ctx.drawImage(oc,0,y0+L,L*2,hh+.75,cx+(-L/2-cx)*sc+off,y0+dy,L*2*sc,hh+.75)}}
+  lookAt(x,y){const r=this.cv.getBoundingClientRect();if(!r.width)return;
+    // Framed close-ups (framing="face" / "head") look from the face, not the middle of a big canvas
+    const f=this.lookFromFace&&this.faceRect();if(f){const V=this.view||{ox:0,oy:0},cx=r.left+V.ox+f.x+f.w/2,cy=r.top+V.oy+f.y+f.h/2,R=Math.max(f.w,60)*2.2;this.look=[clamp((x-cx)/R,-1,1),clamp((y-cy)/R,-1,1)];return}
+    this.look=[clamp((x-(r.left+r.width/2))/(r.width*.7),-1,1),clamp((y-(r.top+r.height*.45))/(r.height*.8),-1,1)]}
+  // Where the face and the whole body sit on the canvas right now, in CSS pixels (resting pose, no hops or sways)
+  faceRect(){if(!this.base||!this.face||!this.W)return null;const W=this.W,H=this.H,B=this.base.bbox,F=this.face.box;
+    const ground=this.fit?H*.97:H*.9,scale=this.fit?Math.min(W/(1+2*this.pad)*this.fit/B.w,H/(1+this.padTop)*this.fit/B.h):Math.min(W*.66/B.w,H*.68/B.h);
+    const X=v=>W/2+(v-(B.x+B.w/2))*scale,Y=v=>ground+(v-(B.y+B.h))*scale;
+    return {x:X(F.x),y:Y(F.y),w:F.w*scale,h:F.h*scale,body:{x:X(B.x),y:Y(B.y),w:B.w*scale,h:B.h*scale}}}
   hop(v){if(this.jumpY>-1&&this.jumpV>=0&&!this._hopT){if(RM<1){this.jumpV=-v*Math.sqrt(RM);return}this.squash.v-=v*.0075;this._hopT=setTimeout(()=>{this._hopT=null;this.jumpV=-v},75)}}
-  poke(){if(!this.base)return;const now=performance.now();this.pokes=this.pokes.filter(p=>now-p<4000);this.pokes.push(now);this.squash.v-=5.5*RM;this.sway.v+=(this.pokes.length%2?1:-1)*1.6*RM;
+  poke(){if(!this.base)return;const now=performance.now();this.pokes=this.pokes.filter(p=>now-p<4000);this.pokes.push(now);this.squash.v-=5.5*RM;this.sway.v+=(this.pokes.length%2?1:-1)*1.6*RM;this.bendX.v+=(this.pokes.length%2?1:-1)*1.8*RM;this.jig.v+=3*RM;
     if(this.pokes.length>=5){this.pokes=[];this.react('confused',2400);this.say("Okay, okay! I'm awake!");return}
     const n=this.pokes.length;if(n===3){this.react('love',1800);this.say('Aww, thanks!');return}
     this.react(n===1?'surprised':'giggle',n===1?900:1400);this.say(n===1?'Boop!':pick(['Hee hee, that tickles!','Hey there!','Again? Okay!']))}
-  say(text,{speed=40,hold=2400}={}){this.lastAct=performance.now();const tok=this.sayTok=(this.sayTok||0)+1,b=this.bubble;b.textContent='';b.classList.add('show');let i=0;
+  say(text,{speed=40,hold=2400}={}){this.lastAct=performance.now();const tok=this.sayTok=(this.sayTok||0)+1,b=this.bubble;b.textContent='';const shown=document.createElement('span'),rest=document.createElement('span');rest.style.visibility='hidden';rest.textContent=text;b.append(shown,rest);b.classList.add('show');let i=0;
     const tick=()=>{if(tok!==this.sayTok)return;if(i>=text.length){this.s.talk.t=0;this.mouth=null;setTimeout(()=>{if(tok===this.sayTok)b.classList.remove('show')},hold);return}
-      const ch=text[i++];b.textContent=text.slice(0,i);this.s.talk.t=/[aeiouy]/i.test(ch)?1:/\s/.test(ch)?0:/[.,!?]/.test(ch)?0:.45;
+      const ch=text[i++];shown.textContent=text.slice(0,i);rest.textContent=text.slice(i);this.s.talk.t=/[aeiouy]/i.test(ch)?1:/\s/.test(ch)?0:/[.,!?]/.test(ch)?0:.45;
       this.mouth=/[ouw]/i.test(ch)?'o':/[eiy]/i.test(ch)?'e':/[a]/i.test(ch)?'a':/[bmp]/i.test(ch)?null:(/[a-z]/i.test(ch)&&this.mouth?this.mouth:null);setTimeout(tick,/[.,!?]/.test(ch)?speed*4:speed)};tick()}
   // cartoon shorthand: dust puffs, a sweat drop, an "!", music notes, sparkles
   emote(kind,n){if(RM<1)return;const D=this._dims||{bw:120,bh:150},R=Math.random;
@@ -661,6 +701,14 @@ class PaintRig{
     // a short move: 3-4 frames in order, played once (holding the last) or looped; air marks frames where it's off the ground
     const more=(opt&&opt.more||[]).filter(Boolean);(this.poseTrick||(this.poseTrick={}))[name]=opt&&opt.trick&&opt.prop?{trick:opt.trick,prop:opt.prop,cx:opt.cx||.5,foot:opt.foot||.98,bw:opt.bw||.8,pace:Math.max(.5,Math.min(2.5,Number(opt.pace)||1))}:null;
     (this.poseSeq||(this.poseSeq={}))[name]=canvas2&&(more.length||opt&&(opt.once||(opt.air||[]).some(Boolean)))?{frames:[canvas,canvas2,...more],once:!!opt.once,air:(opt.air||[]).map(Boolean),pace:Math.max(.5,Math.min(2.5,Number(opt.pace)||1))}:null}
+  // Where a pose sits on the canvas (resting, in CSS pixels from the canvas's top-left): used to put hands or a seat on a page edge
+  poseRect(name){const P=this.poses&&this.poses[name];if(!P||!this.base||!this.W)return null;
+    if(!P._ab){const S=96,c=canvasOf(S,S),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(P,0,0,S,S);const d=x.getImageData(0,0,S,S).data;let x0=S,y0=S,x1=-1,y1=-1;
+      for(let i=0;i<S*S;i++)if(d[i*4+3]>60){const px=i%S,py=(i/S)|0;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py}P._ab=x1<0?[0,0,1,1]:[x0/S,y0/S,(x1-x0+1)/S,(y1-y0+1)/S]}
+    const L=this.base.canvas.width,R=P.width/L,ox=-(R-1)/2*L,oy=-(R-1)*L,W=this.W,H=this.H,B=this.base.bbox;
+    const ground=this.fit?H*.97:H*.9,scale=this.fit?Math.min(W/(1+2*this.pad)*this.fit/B.w,H/(1+this.padTop)*this.fit/B.h):Math.min(W*.66/B.w,H*.68/B.h);
+    const X=v=>W/2+(v-(B.x+B.w/2))*scale,Y=v=>ground+(v-(B.y+B.h))*scale,a=P._ab;
+    return {x:X(ox+a[0]*P.width),y:Y(oy+a[1]*P.height),w:a[2]*P.width*scale,h:a[3]*P.height*scale}}
   pose(name,ms=2600){if((!this.poses||!this.poses[name])&&this._posePending&&this._posePending[name]){this._posePending[name].then(()=>this.pose(name,ms));return ms}   // still downloading: play it when it arrives
     if(!this.poses||!this.poses[name])return 0;this._pnName=null;this.poseNow={name,until:performance.now()+ms};this.squash.v-=2.2*RM;this.lastAct=performance.now();this.emote('spark',4);
     clearTimeout(this._poseT);this._poseT=setTimeout(()=>{this.squash.v-=1.6*RM},ms);return ms}
@@ -695,9 +743,9 @@ class PaintRig{
     const v={};for(const k in this.s)v[k]=this.s[k].step(dt);const sq=this.squash.step(dt);
     this.sink.t=this.state==='peek'?1:0;this.slump.t=this.state==='sad'?1:0;this.groove.t=this.state==='dance'?1:0;
     const sink=this.sink.step(dt),slump=this.slump.step(dt),grv=this.groove.step(dt),beat=t*8.4,dbx=Math.sin(t*4.2)*9*grv*RM,drot=Math.sin(beat)*7*grv*RM,dby=-Math.abs(Math.sin(beat))*9*grv*RM;
-    if(t>this.nextBlink){this.blinkStart=t;this.nextBlink=t+2.2+Math.random()*3.5}
+    if(t>this.nextBlink){this.blinkStart=t;this.nextBlink=t+(!this._dbl&&Math.random()<.2?(this._dbl=1,.32):(this._dbl=0,2.2+Math.random()*3.5))}
     let blink=0;if(this.blinkStart>=0){const p=(t-this.blinkStart)/.16;blink=p<1?(p<.5?p*2:(1-p)*2):0}
-    if(this.jumpY<0||this.jumpV<0){this.jumpV+=1500*dt;this.jumpY+=this.jumpV*dt;if(this.jumpY>=0){this.jumpY=0;if(this.jumpV>120)this.squash.v-=this.jumpV*.011;this.jumpV=0}}
+    if(this.jumpY<0||this.jumpV<0){this.jumpV+=1500*dt;this.jumpY+=this.jumpV*dt;if(this.jumpY>=0){this.jumpY=0;if(this.jumpV>120){this.squash.v-=this.jumpV*.011;this.jig.v+=Math.min(this.jumpV*.006,7)*RM;this.bendX.v+=(Math.random()-.5)*Math.min(this.jumpV*.0012,1.1)*RM}this.jumpV=0}}
     this.shake*=Math.pow(.02,dt);const shx=this.shake*Math.sin(t*55)*RM;
     const st=this.stretch.step(dt);this.sway.t=this.walkDir?-Math.sign(this.walkDir)*.08*RM:(Math.abs(this.sway.t)<.06?this.sway.t:0);const sw=this.sway.step(dt);
     let gb=0,gr=0,gq=0;if(this.walkDir&&this.step){const a=Math.sin(this.step.p*Math.PI);gr=(this.step.i%2?1:-1)*a*3*RM;gq=-a*.045*RM}else if(this.walkDir){this.walkT+=dt;const ph=this.walkT*7.6,s1=Math.abs(Math.sin(ph));gb=-s1*9*RM;gr=Math.sin(ph)*4.5*RM;gq=Math.pow(1-s1,6)*.08*RM}
@@ -706,19 +754,22 @@ class PaintRig{
     // Wave: hold one painted waving frame and rock gently side to side (swapping two paintings looked jumpy)
     const WAVE_HZ=1.3,wp=(t*WAVE_HZ)%1,wvK=this._waveK||0,
       wr=Math.sin(wp*Math.PI*2)*2.6*RM*wvK,wb=-Math.sin(Math.PI*((t*WAVE_HZ*2)%1))*1.6*RM*wvK;
-    const ctx=this.ctx,W=this.W,H=this.H;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,W,H);
+    let ctx=this.ctx;const W=this.W,H=this.H;const V=this.view;if(V){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,this.cv.width,this.cv.height);ctx.setTransform(this.dpr,0,0,this.dpr,this.dpr*V.ox,this.dpr*V.oy);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'}else{ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,W,H)}
     if(this._dead)return;
     if(!this.base){this._raf=requestAnimationFrame(this._frame.bind(this));return}
     const B=this.base.bbox,ground=this.fit?H*.97:H*.9,scale=this.fit?Math.min(W/(1+2*this.pad)*this.fit/B.w,H/(1+this.padTop)*this.fit/B.h):Math.min(W*.66/B.w,H*.68/B.h),footX=B.x+B.w/2,footY=B.y+B.h;
     // shadow
     this._dims={bw:B.w*scale,bh:B.h*scale};const lift=Math.min(-this.jumpY/260,1);const sg=ctx.createRadialGradient(W/2,ground,0,W/2,ground,B.w*scale*.5);sg.addColorStop(0,'rgba(25,25,60,.28)');sg.addColorStop(1,'rgba(25,25,60,0)');
-    ctx.save();ctx.globalAlpha=(1-clamp(sink,0,1)*.9)*this.fadeV;ctx.translate(W/2,ground);ctx.scale(1-lift*.4,.16);ctx.translate(-W/2,-ground);ctx.fillStyle=sg;ctx.beginPath();ctx.arc(W/2,ground,B.w*scale*.5,0,Math.PI*2);ctx.fill();ctx.restore();
+    if(!this.sill){ctx.save();ctx.globalAlpha=(1-clamp(sink,0,1)*.9)*this.fadeV;ctx.translate(W/2,ground);ctx.scale(1-lift*.4,.16);ctx.translate(-W/2,-ground);ctx.fillStyle=sg;ctx.beginPath();ctx.arc(W/2,ground,B.w*scale*.5,0,Math.PI*2);ctx.fill();ctx.restore()}
     // body
     const sinkPx=sink*B.h*scale*.5;ctx.save();if(sink>.01){ctx.beginPath();ctx.rect(0,0,W,ground+1);ctx.clip()}
-    const FX=this._fxNow(performance.now()),gw=this.grow.step(dt);ctx.globalAlpha=this.fadeV;ctx.translate(W/2+shx+dbx+FX.dx,ground+this.jumpY+wb+dby+sinkPx+slump*3+gb);const follow=(this.state==='idle'||this.state==='talking')&&!this.walkDir&&!this.pointSide?v.lookX*4*RM:0;ctx.rotate((v.tilt+giggle+v.lean+wr+drot+gr+follow)*Math.PI/180);if(Math.abs(sw)>.001)ctx.transform(1,0,sw,1,0,0);if(FX.rot){const mid=B.h*scale*.5;ctx.translate(0,-mid);ctx.rotate(FX.rot*Math.PI/180);ctx.translate(0,mid)}ctx.scale(sx*(1+.035*slump)*scale*FX.turn*gw,sy*(1-.06*slump)*scale*gw);ctx.translate(-footX,-footY);
+    const FX=this._fxNow(performance.now()),gw=this.grow.step(dt);ctx.globalAlpha=this.fadeV;ctx.translate(W/2+shx+dbx+FX.dx,ground+this.jumpY+wb+dby+sinkPx+slump*3+gb);const follow=(this.state==='idle'||this.state==='talking')&&!this.walkDir&&!this.pointSide?v.lookX*4*RM:0;ctx.rotate((v.tilt+giggle+v.lean+wr+drot+gr+follow+this.sideT.step(dt))*Math.PI/180);if(Math.abs(sw)>.001)ctx.transform(1,0,sw,1,0,0);if(FX.rot){const mid=B.h*scale*.5;ctx.translate(0,-mid);ctx.rotate(FX.rot*Math.PI/180);ctx.translate(0,mid)}ctx.scale(sx*(1+.035*slump)*scale*FX.turn*gw,sy*(1-.06*slump)*scale*gw);ctx.translate(-footX,-footY);
+    // Soft body: the character is drawn into its own layer first, then laid down in thin horizontal slices so the top can lag, bend and jiggle while the feet stay planted
+    const MC=this.ctx,M0=MC.getTransform(),L0=this.base.canvas.width;if(!this._oc||this._oc.width!==L0*2){this._oc=canvasOf(L0*2,L0*2);this._ox=this._oc.getContext('2d')}
+    ctx=this._ox;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,L0*2,L0*2);ctx.setTransform(1,0,0,1,L0/2,L0);ctx.globalAlpha=1;ctx.imageSmoothingQuality='high';
     // a pose plays when asked for, or stands in for a built-in reaction it was picked for (pointing, thinking, napping…)
     const pnow=performance.now(),PR=this.poseRoles||{};let pn=this.poseNow&&pnow<this.poseNow.until?this.poseNow.name:null;
-    if(!pn&&this.poses){if(this.pointSide&&pnow<this.pointUntil&&PR.point)pn=PR.point;else if(PR[this.state])pn=PR[this.state]}
+    if(!pn&&this.poses){const pt=this.pointSide&&pnow<this.pointUntil;if(this.cover&&PR.cover&&this.poses[PR.cover])pn=PR.cover;else if(pt&&this.pointDown&&PR.pointdown&&this.poses[PR.pointdown])pn=PR.pointdown;else if(pt&&PR.point)pn=PR.point;else if(PR[this.state])pn=PR[this.state]}
     const posed=pn&&this.poses&&this.poses[pn];
     const FF=this.full||{},pointing=!posed&&this.pointSide&&performance.now()<this.pointUntil&&FF['point'+this.pointSide];
     const wantWave=!posed&&!pointing&&this.state==='wave'&&!!FF.waveA;
@@ -746,7 +797,7 @@ class PaintRig{
         let hop=0,a0=-1,a1=-1,acc=0;for(let j=0;j<n;j++){if(SQ.air[j]){if(a0<0)a0=acc;a1=acc+Math.min(D[j],600*k)}acc+=D[j]}
         if(a0>=0&&e>=a0&&e<=a1)hop=Math.sin(Math.PI*(e-a0)/(a1-a0))*L*.32*RM;
         ctx.drawImage(SQ.frames[i],ox,oy-hop)}
-      else if(!P2)ctx.drawImage(posed,ox,oy);
+      else if(!P2){ctx.drawImage(posed,ox,oy);const SB=this.signText&&this.poseBoxes&&this.poseBoxes[pn];if(SB)drawSign(ctx,this.signText,ox+SB[0]*posed.width,oy+SB[1]*posed.height,SB[2]*posed.width,SB[3]*posed.height)}
       else{const p=(t*1.25)%1,e=x=>x*x*(3-2*x),bw=p<.42?0:p<.5?e((p-.42)/.08):p<.92?1:1-e((p-.92)/.08),a0=ctx.globalAlpha;
         if(bw<1){ctx.globalAlpha=a0*(1-bw*bw*bw);ctx.drawImage(posed,ox,oy)}if(bw>0){ctx.globalAlpha=a0*bw;ctx.drawImage(P2,ox,oy)}ctx.globalAlpha=a0}}
     else if(pointing){const fr=FF['point'+this.pointSide];ctx.drawImage(fr.canvas,-fr.off.dx,-fr.off.dy)}
@@ -761,12 +812,13 @@ class PaintRig{
     else ctx.drawImage(this.base.canvas,0,0);
     if(this.simple&&!posed)drawSimpleFace(ctx,this.simple,v,blink,t);
     if(this.face&&!waving&&!pointing&&!posed){const P=this.patches,FB=this.face.box,ox=v.lookX*FB.w*.035,oy=v.lookY*FB.h*.03;
-      const draw=(ps,a)=>{if(ps&&a>.01){ctx.globalAlpha=Math.min(1,a)*this.fadeV;for(const p of ps)ctx.drawImage(p.c,p.x+ox,p.y+oy)}};
+      const draw=(ps,a)=>{if(ps&&a>.01){ctx.globalAlpha=Math.min(1,a);for(const p of ps)ctx.drawImage(p.c,p.x+ox,p.y+oy)}};
       draw(P.neutral,1);draw(P.happy,v.happy);draw(P.worried,v.worried);draw(P.surprised,v.surprised);draw(P.confused,v.confused);
       // lip-sync: snap between closed, "ah" and "oh" mouths (fall back to a fade if a shape is missing)
       const ym=yawning?(P.oMouth?'o':'a'):this.mouth;
       if(ym==='o'&&P.oMouth)draw(P.oMouth,1);else if(ym==='e'&&P.talkE)draw(P.talkE,1);else if(ym&&P.talk)draw(P.talk,1);else if(!P.talk)draw(P.talk,v.talk);
       draw(P.blink,Math.max(blink,v.blinkHold));ctx.globalAlpha=1}
+    ctx=MC;this._softBlit(M0,L0,B,dt,t,v);
     ctx.restore();ctx.globalAlpha=1;
     // a prop held up beside the mascot (any emoji), popping in and out
     for(const pr of this.props){const a=(performance.now()-pr.t0)/pr.ms;if(a>=1)continue;const pop=a<.12?a/.12:a>.88?(1-a)/.12:1,sz=Math.max(26,B.w*scale*.3);ctx.save();ctx.globalAlpha=this.fadeV;ctx.translate(W/2+Math.min(B.w*scale*.56,W/2-sz*.62),ground+this.jumpY-B.h*scale*.42+Math.sin(t*3)*3);ctx.rotate(Math.sin(t*2.4)*.12);ctx.scale(pop,pop);ctx.font=sz+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(pr.ch,0,0);ctx.restore()}
@@ -898,8 +950,26 @@ function imgURL(u){const f=typeof window!=='undefined'&&window.PIP_IMAGE_FORMAT;
 function trickBox(data){const m=data&&data.atlasMeta,b=m&&m.boxes&&m.boxes[0];return b?{cx:(b.x+b.w/2)/m.size,foot:(b.y+b.h)/m.size,bw:b.w/m.size}:{}}
 // the board picture, cut down to just the board
 function propCanvas(img){const k=keyOut(img),b=k.bbox,c=canvasOf(Math.max(1,Math.round(b.w)),Math.max(1,Math.round(b.h)));c.getContext('2d').drawImage(k.canvas,b.x,b.y,b.w,b.h,0,0,c.width,c.height);return c}
+// Text on the sign pose: fits the words to the sign, a friendly hand-lettered look in the mascot's own ink
+function drawSign(ctx,text,x,y,w,h){const pad=Math.min(w,h)*.12,W=w-pad*2,H=h-pad*2;if(W<8||H<8)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#2A2140';
+  const words=String(text).split(/\s+/).slice(0,12);let size=H,lines=[words.join(' ')];
+  for(;size>6;size*=.92){ctx.font=`800 ${size}px ui-rounded,"SF Pro Rounded","Nunito","Arial Rounded MT Bold",system-ui,sans-serif`;lines=[];let cur='';
+    for(const wd of words){const t=cur?cur+' '+wd:wd;if(ctx.measureText(t).width>W&&cur){lines.push(cur);cur=wd}else cur=t}if(cur)lines.push(cur);
+    if(lines.length*size*1.08<=H&&lines.every(l=>ctx.measureText(l).width<=W))break}
+  const lh=size*1.08,y0=y+h/2-(lines.length-1)*lh/2;ctx.translate(x+w/2,0);ctx.rotate(-.02);lines.forEach((l,i)=>ctx.fillText(l,0,y0+i*lh));ctx.restore()}
+// Find the blank sign in a sign pose: the largest bright, plain patch. Returns [x,y,w,h] as fractions of the canvas, or null
+function findSign(canvas){const S=160,c=canvasOf(S,S),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(canvas,0,0,S,S);const d=x.getImageData(0,0,S,S).data,m=new Uint8Array(S*S);
+  for(let i=0;i<S*S;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2],a=d[i*4+3];m[i]=a>200&&r>205&&g>205&&b>205&&Math.max(r,g,b)-Math.min(r,g,b)<28?1:0}
+  const seen=new Uint8Array(S*S);let best=null;
+  for(let i=0;i<S*S;i++){if(!m[i]||seen[i])continue;const st=[i];seen[i]=1;let n=0,x0=S,y0=S,x1=0,y1=0;
+    while(st.length){const j=st.pop(),px=j%S,py=(j/S)|0;n++;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+      for(const k of [j-1,j+1,j-S,j+S])if(k>=0&&k<S*S&&!seen[k]&&m[k]&&Math.abs((k%S)-px)<=1){seen[k]=1;st.push(k)}}
+    if(!best||n>best.n)best={n,x0,y0,x1,y1}}
+  if(!best||best.n<S*S*.02)return null;const fill=best.n/((best.x1-best.x0+1)*(best.y1-best.y0+1));if(fill<.55)return null;
+  return [best.x0/S,best.y0/S,(best.x1-best.x0+1)/S,(best.y1-best.y0+1)/S]}
 function loadPoses(rig,data){if(!Array.isArray(data.poses)||!rig.base)return;
   if(!data.only)rig.poseRoles=Object.fromEntries(data.poses.filter(p=>p&&p.role&&p.name).map(p=>[p.role,p.name]));
+  rig.poseBoxes=Object.assign(rig.poseBoxes||{},Object.fromEntries(data.poses.filter(p=>p&&p.box&&p.name).map(p=>[p.name,p.box])));
   if(!data.poses.length)return;
   // a pose image may be larger than the mascot's frame (POSE_ROOM times, for props); the frame size comes from the atlas
   const fs=data.atlasMeta&&data.atlasMeta.size;
@@ -976,7 +1046,30 @@ function poseFrame2(kA,kB,frameA){const g=frameA.geo,al=alignTo(kA,kB),c=canvasO
 // Frames 3-4 (and 2) of a short move: the pose changes a lot, so line them up by the bottom centre at frame A's scale instead.
 function poseFrameSeq(kA,kB,frameA){const g=frameA.geo,a=kA.bbox,b=kB.bbox,c=canvasOf(g.S,g.S),x=c.getContext('2d');x.imageSmoothingQuality='high';
   const dx=g.ox+((a.x+a.w/2)-(b.x+b.w/2))*g.s,dy=g.oy+((a.y+a.h)-(b.y+b.h))*g.s;x.drawImage(kB.canvas,dx,dy,kB.canvas.width*g.s,kB.canvas.height*g.s);return c}
-return {poseFrame,poseFrame2,poseFrameSeq,propCanvas,trickBox,loadPoses,reachSide,matchScale,encodeAtlas,buildAtlas,framesFromAtlas,attachFrames,refineFace,mountMascot,PaintRig,keyOut,splitSheet,alignFrames,raisedSide,faceFrom,simpleInfo,loadImg,canvasOf,b64ToDataUrl,canvasB64,SHEET_NAMES,Spring};
+// The free pose pack: painted one by one after a mascot is saved (or later from its page), each kept as a pose with a built-in role
+const PACK=[{n:'cheer',role:'success',label:'Cheer'},{n:'cover',role:'cover',label:'Cover eyes'},{n:'ok',role:'ok',label:'Thumbs up'},{n:'shrug',role:'confused',label:'Shrug'},{n:'pointdown',role:'pointdown',label:'Point down'},
+  {n:'sign',role:'sign',label:'Hold a sign'},{n:'sit',role:'sit',label:'Sit on things'},{n:'hang',role:'hang',label:'Hang from edges'},{n:'lean',label:'Lean out the window'}];
+async function paintPack({id,pass,data,onStep,base=''}){
+  const H={'Content-Type':'application/json',...(pass?{'x-pip-pass':pass}:{})},m=data&&data.atlasMeta;if(!m)throw new Error('Save this mascot again on the paint page first, so its poses are prepared.');
+  const call=async(url,opt)=>{const r=await fetch(base+url,opt),j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||r.statusText);e.status=r.status;throw e}return j};
+  const enc=async cv=>{let bl=await new Promise(r=>cv.toBlob(r,'image/webp',.9));if(!bl||bl.type!=='image/webp')bl=await new Promise(r=>cv.toBlob(r,'image/png'));
+    return {b64:await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.readAsDataURL(bl)}),mime:bl.type}};
+  const have=new Set((data.poses||[]).map(p=>p.name)),todo=PACK.filter(p=>p.n==='lean'?!data.lean:!have.has('ck-'+p.n));let done=PACK.length-todo.length,failed=[];onStep&&onStep(done,PACK.length,null);
+  for(const p of todo){let ok=false;onStep&&onStep(done,PACK.length,p);
+    for(let t=0;t<2&&!ok;t++){try{
+      if(p.n==='lean'){const r=await call('/api/paint',{method:'POST',headers:H,body:JSON.stringify({step:'lean',id,pack:'lean'})});
+        const k=keyOut(await loadImg(b64ToDataUrl(r.image,r.mime))),b=k.bbox,c=canvasOf(Math.round(b.w),Math.round(b.h));c.getContext('2d').drawImage(k.canvas,b.x,b.y,b.w,b.h,0,0,c.width,c.height);
+        const e=await enc(c);await call('/api/mascot?lean=1&id='+encodeURIComponent(id),{method:'PUT',headers:H,body:JSON.stringify({image:e.b64,mime:e.mime})})}
+      else{const r=await call('/api/paint',{method:'POST',headers:H,body:JSON.stringify({step:'pose',id,pack:p.n})});
+        const k=keyOut(await loadImg(b64ToDataUrl(r.image,r.mime))),fr=poseFrame(k,m.size,m.boxes[0],1,Array.isArray(r.body)?r.body:null),box=p.n==='sign'?findSign(fr):null;
+        if(p.n==='sign'&&!box)throw new Error('The sign came out with something on it');
+        const e=await enc(fr),name='ck-'+p.n;
+        await call(`/api/mascot?id=${encodeURIComponent(id)}&pose=1`,{method:'PUT',headers:H,body:JSON.stringify({name,image:e.b64,mime:e.mime,desc:'Pose pack: '+p.label,...(box?{box}:{})})});
+        await call(`/api/mascot?id=${encodeURIComponent(id)}&pose=1`,{method:'PUT',headers:H,body:JSON.stringify({name,role:p.role})})}
+      ok=true}catch(e){if([401,402,403,429].includes(e.status))throw e}}
+    if(!ok)failed.push(p.label);done++;onStep&&onStep(done,PACK.length,null)}
+  return {failed}}
+return {PACK,paintPack,findSign,drawSign,poseFrame,poseFrame2,poseFrameSeq,propCanvas,trickBox,loadPoses,reachSide,matchScale,encodeAtlas,buildAtlas,framesFromAtlas,attachFrames,refineFace,mountMascot,PaintRig,keyOut,splitSheet,alignFrames,raisedSide,faceFrom,simpleInfo,loadImg,canvasOf,b64ToDataUrl,canvasB64,SHEET_NAMES,Spring};
 }
 
 var paintedEngine=PipPaintedEngine();
@@ -1032,16 +1125,21 @@ var paintedEngine=PipPaintedEngine();
     connectedCallback(){
       if(this._m)return;const root=this.shadowRoot||this.attachShadow({mode:'open'});
       this._anchor=this.hasAttribute('dock')?(this.getAttribute('dock')?document.querySelector(this.getAttribute('dock')):this.parentElement):null;
-      this._float=!!this._anchor||this.hasAttribute('float')||this.hasAttribute('autopilot');
+      this._framing=/^(face|head)$/.test(this.getAttribute('framing')||'')?this.getAttribute('framing'):null;if(this._framing)this._anchor=null;
+      this._float=!this._framing&&(!!this._anchor||this.hasAttribute('float')||this.hasAttribute('autopilot'));
       const mid=this.getAttribute('mascot'),isPainted=!!(mid&&painted);this.toggleAttribute('painted',isPainted);this._ratio=isPainted?1.12:254/240;
       root.innerHTML=`<style>:host{display:inline-block;position:relative;width:var(--pip-size,${this._float?'118px':'180px'});vertical-align:bottom;-webkit-tap-highlight-color:transparent}
         svg{width:100%;height:auto;display:block;overflow:visible;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-        .bubble{position:absolute;z-index:3;left:50%;bottom:94%;transform:translate(-50%,4px);max-width:210px;width:max-content;background:var(--pip-bubble-bg,#fff);color:var(--pip-bubble-ink,#1B1A26);
-          border:2px solid #2A2140;border-radius:14px;padding:6px 10px;font:500 14px/1.35 system-ui,-apple-system,sans-serif;opacity:0;transition:opacity .18s,transform .18s;pointer-events:none;box-shadow:0 4px 14px -6px rgba(20,20,50,.35)}
-        .bubble.show{opacity:1;transform:translate(-50%,0)}
-        .bubble.r{left:auto;right:4px;transform:translate(0,4px)}.bubble.l{left:4px;transform:translate(0,4px)}.bubble.r.show,.bubble.l.show{transform:none}
-        .bubble.below{bottom:auto;top:92%}
-        @media (prefers-reduced-motion: reduce){.bubble{transition:none}}
+        .bubble{position:absolute;z-index:3;left:50%;bottom:96%;transform:translate(-50%,8px) scale(.82);transform-origin:50% 100%;max-width:220px;width:max-content;background:var(--pip-bubble-bg,#fff);color:var(--pip-bubble-ink,#1B1A26);
+          border:2px solid var(--pip-bubble-line,#2A2140);border-radius:16px;padding:7px 12px 8px;font:500 14px/1.35 system-ui,-apple-system,sans-serif;letter-spacing:-.005em;opacity:0;
+          transition:opacity .14s ease-out,transform .38s cubic-bezier(.3,1.6,.55,1);pointer-events:none;box-shadow:0 1px 0 rgba(20,20,50,.04),0 10px 24px -12px rgba(20,20,50,.45)}
+        .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;width:11px;height:11px;margin-left:-6px;background:inherit;border:solid var(--pip-bubble-line,#2A2140);border-width:0 2px 2px 0;border-bottom-right-radius:3px;transform:rotate(45deg)}
+        .bubble.show{opacity:1;transform:translate(-50%,0) scale(1)}
+        .bubble.r{left:auto;right:4px;transform:translate(0,8px) scale(.82);transform-origin:85% 100%}.bubble.l{left:4px;transform:translate(0,8px) scale(.82);transform-origin:15% 100%}.bubble.r.show,.bubble.l.show{transform:none}
+        .bubble.r::after{left:auto;right:24px}.bubble.l::after{left:30px}
+        .bubble.below{bottom:auto;top:94%;transform-origin:50% 0}.bubble.below::after{bottom:auto;top:-7px;transform:rotate(225deg)}
+        .bubble:not(.show){transition:opacity .12s ease-in,transform .16s ease-in}
+        @media (prefers-reduced-motion: reduce){.bubble,.bubble:not(.show){transition:opacity .12s}}
         canvas[role=img]{position:relative;width:180%;margin-left:-40%;margin-top:-50.4%;aspect-ratio:1.8/1.624;display:block;pointer-events:none}svg[role=img]{position:relative}
         .season{position:absolute;left:-30%;top:-55%;width:160%;height:155%;pointer-events:none}:host([painted]){cursor:pointer;touch-action:manipulation}
         .hide,.peek{display:none;place-items:center;padding:0;cursor:pointer;border:2px solid #2A2140;background:#fff;color:#2A2140;border-radius:50%;font:inherit}
@@ -1055,15 +1153,24 @@ var paintedEngine=PipPaintedEngine();
         :host([data-hidden]){pointer-events:none}
         :host([data-hidden]) .peek{display:grid}
         :host([data-hidden]) canvas,:host([data-hidden]) svg[role=img],:host([data-hidden]) .bubble,:host([data-hidden]) .hide{visibility:hidden}
+        :host([framing]){display:block;overflow:hidden;width:100%;height:auto;aspect-ratio:1;vertical-align:top;contain:paint}
+        :host([framing]) canvas[role=img]{position:absolute;margin:0;inset:0;width:100%;height:100%;aspect-ratio:auto;opacity:0;transition:opacity .25s}
+        :host([framing][data-framed]) canvas[role=img]{opacity:1}
+        :host([framing]) .season{display:none}
+        :host([framing][peer]){overflow:visible;contain:none;z-index:2}
+        :host([framing][peer]) canvas[role=img]{height:calc(100% + 220px)}
+        :host([framing]) .bubble,:host([framing]) .bubble.below{left:50%;right:auto;top:auto;bottom:10px;transform:translate(-50%,4px);max-width:min(240px,86%)}
+        :host([framing]) .bubble.show{transform:translate(-50%,0)}:host([framing]) .bubble::after{display:none}
         </style><canvas class="season" part="season" aria-hidden="true"></canvas><div class="bubble" part="bubble" aria-live="polite"></div>${isPainted?'<canvas role="img" aria-label="Animated mascot"></canvas>':'<svg viewBox="0 -22 240 254" role="img"></svg>'}<button class="hide" part="hide" type="button" aria-label="Hide the mascot" title="Hide"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="peek" part="peek" type="button" aria-label="Show the mascot" title="Show"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFD35A" stroke="#2A2140" stroke-width="2"/><circle cx="9" cy="10.5" r="1.5" fill="#2A2140"/><circle cx="15" cy="10.5" r="1.5" fill="#2A2140"/><path d="M8.3 14.6c1.3 1.7 6.1 1.7 7.4 0" stroke="#2A2140" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></button>`;
       this._season();
       let cfg=defaultConfig;try{const a=this.getAttribute('config');if(a)cfg=JSON.parse(a)}catch(e){}
       const sa=this.getAttribute('sleep-after');
       const onState=(s,why)=>this.dispatchEvent(new CustomEvent('statechange',{detail:{state:s,reason:why||null}}));
       const sleepAfter=sa===null?20000:Number(sa)*1000;let m;
-      if(isPainted){const rig=new painted.PaintRig(root.querySelector('canvas[role=img]'),{bubble:root.querySelector('.bubble'),fit:.94,pad:.4,padTop:.45,hit:this,sleepAfter,onState});m=this._m=adapt(rig);
+      if(isPainted){if(this._framing)this.setAttribute('framing',this._framing);const rig=new painted.PaintRig(root.querySelector('canvas[role=img]'),{bubble:root.querySelector('.bubble'),fit:.94,pad:.4,padTop:.45,hit:this,sleepAfter,onState});m=this._m=adapt(rig);
         this._ready=fetch(`${this.getAttribute('api')||origin}/api/mascot?id=${encodeURIComponent(mid)}`).then(r=>{if(!r.ok)throw new Error('Mascot not found');return r.json()})
-          .then(d=>{this._rules=Array.isArray(d.rules)?d.rules:[];this._remoteReacts=Array.isArray(d.reacts)?d.reacts:null;return painted.mountMascot(rig,d)}).then(()=>{this.dispatchEvent(new CustomEvent('ready'));this._seen(mid);this._startRules(mid)}).catch(e=>{console.warn('critter-mascot:',e);this.dispatchEvent(new CustomEvent('error',{detail:String(e)}))})}
+          .then(d=>{this._rules=Array.isArray(d.rules)?d.rules:[];this._remoteReacts=Array.isArray(d.reacts)?d.reacts:null;if(d.lean&&(this._float||this.hasAttribute('peer'))){const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{rig.leanImg=im};im.src=d.lean}
+          if(this._framing&&d.close&&d.close.atlas){this._close=true;d={...d,...d.close,mode:'sheet',poses:[]}}return painted.mountMascot(rig,d)}).then(()=>{if(this._framing)this._frame();this.dispatchEvent(new CustomEvent('ready'));this._seen(mid);this._startRules(mid)}).catch(e=>{console.warn('critter-mascot:',e);this.dispatchEvent(new CustomEvent('error',{detail:String(e)}))})}
       else{m=this._m=new engine.Mascot(root.querySelector('svg'),cfg,{bubble:root.querySelector('.bubble'),sleepAfter,onState});this._ready=Promise.resolve()}this._watchView();
       const say=m.say.bind(m);m.say=(t,o)=>{this._placeBubble();return say(t,o)};
       const st=this.getAttribute('state');if(st)m.setState(st);
@@ -1153,7 +1260,26 @@ var paintedEngine=PipPaintedEngine();
     _pin(){if(!this._float)return;for(const p of ['position','left','top','right','bottom','margin','z-index','inset','border','padding','background','overflow','max-width','max-height']){const v=this.style.getPropertyValue(p);if(v)this.style.setProperty(p,v,'important')}
       this.style.setProperty('transition','none','important');this.style.setProperty('animation','none','important')}
     _setPos(x,y){this._pos=[x,y];if(this._float)this.style.setProperty('transform',`translate(${this._rel[0]}px,${this._rel[1]}px)`,'important');else this.style.transform=`translate(${this._rel[0]}px,${this._rel[1]}px)`;this._placeBubble()}
-    _placeBubble(){const b=this.shadowRoot&&this.shadowRoot.querySelector('.bubble');if(!b)return;const r=this.getBoundingClientRect(),c=r.left+r.width/2;
+    // framing="face" or "head": zoom the painted canvas so the face (or the whole head) fills this element, which the page sizes
+    _frame(){const g=this._m&&this._m.rig,cv=this.shadowRoot.querySelector('canvas[role=img]');if(!g||!cv)return;g.lookFromFace=true;
+      const fit=()=>{const hw=this.clientWidth,hh=this.clientHeight;if(!hw||!hh)return;
+        g.view={W:600,ox:0,oy:0};g._resize();const f=g.faceRect();if(!f){g.view=null;g._resize();return}
+        const B=f.body,head=this._framing==='head';let bx,by,bw,bh;
+        let k,ox,oy;
+        if(head){const top=Math.max(B.y,f.y-f.h*1.1),bot=f.y+f.h*1.35,w=Math.min(B.w,Math.max(f.w*1.9,(bot-top)*.9)),bw=w,by=top-(bot-top)*.06,bh=(bot-top)*1.12,bx=f.x+f.w/2-w/2;
+          k=Math.min(hw/bw,hh/bh);ox=hw/2-(bx+bw/2)*k;oy=(hh-bh*k)/2-by*k}
+        else if(this._close){// close-up sheet: the bust's flat bottom sits on the bottom edge, the head fills the frame with a little air above
+          k=Math.min(hh*.92/B.h,hw*.96/B.w);ox=hw/2-(f.x+f.w/2)*k;oy=hh-(B.y+B.h)*k+1}
+        else{// face: the character peeks up into the frame. The whole top of the head shows with a little air above it, the face sits big in the middle, and the body runs off the bottom edge
+          const top=B.y,chin=f.y+f.h*1.3,hwid=Math.min(B.w,Math.max(f.w*1.7,(chin-top)*.95));
+          k=Math.min(hh*.84/(chin-top),hw*.92/hwid);ox=hw/2-(f.x+f.w/2)*k;oy=hh*.08-top*k}
+        g.view={W:600*k,ox,oy};g.sill=this.hasAttribute('peer')?hh:0;g._resize();this.setAttribute('data-framed','')};
+      fit();if(typeof ResizeObserver!=='undefined'&&!this._fro){this._fro=new ResizeObserver(()=>fit());this._fro.observe(this)}
+      // peer: now and then, while nothing else is going on, lean out over the bottom edge and look down at the page
+      if(this.hasAttribute('peer')&&!this._peerIv){const next=()=>{this._peerIv=setTimeout(()=>{const busy=g.state!=='idle'||(g.bubble&&g.bubble.classList.contains('show'))||performance.now()-(g.lastPointer||0)<1500||document.hidden;
+          if(!busy)g.peer(2400+Math.random()*1200);next()},(this._peered?16000:5000)+Math.random()*9000);this._peered=1};next()}}
+    peer(ms){const g=this._m&&this._m.rig;if(g&&g.peer)g.peer(ms)}
+    _placeBubble(){const b=this.shadowRoot&&this.shadowRoot.querySelector('.bubble');if(!b||this._framing)return;const r=this.getBoundingClientRect(),c=r.left+r.width/2;
       b.classList.toggle('below',r.top-this._view().t<90);b.classList.toggle('r',c>innerWidth*.6);b.classList.toggle('l',c<innerWidth*.4)}
     // entrance: falls in from above the screen and lands with a squash and a puff of dust
     // Tells the mascot's owner it's live on their site (their "My mascot" page shows "Seen on yoursite.com"). Once a day per browser; sends only the mascot id.
@@ -1227,6 +1353,9 @@ var paintedEngine=PipPaintedEngine();
           if(p<1)requestAnimationFrame(step);else{m.lean=0;if(gait)m.walkStop();this._walking=false;res()}};
         requestAnimationFrame(step)})}
     async goTo(el,{mode='point',text,state,stay}={}){if(this._hiddenByUser)return;
+      // A framed close-up stays put: it turns its eyes to the target and talks instead of walking over
+      if(this._framing&&el&&this._m){const t=this._visibleTarget(el),r=t.getBoundingClientRect(),g=this._m.rig||this._m;g.lookAt(r.left+r.width/2,r.top+r.height/2);g.focusLook=performance.now()+4000;
+        if(state)this._m.setState(state);if(text)this._m.say(text);return}
       if(!this._float||!el||!this._m)return;clearTimeout(this._homeT);this._goAt=Date.now();this._m.unpoint();
       const id=this._goAt;clearInterval(this._trkT);el=this._visibleTarget(el);
       // Let the page finish moving first (keyboard opening, popups resizing, the browser scrolling to the field), then make sure the field is really in view
@@ -1299,7 +1428,10 @@ var paintedEngine=PipPaintedEngine();
       this._perched=el;clearTimeout(this._homeT);
       if(Math.hypot(x-this._pos[0],y-this._pos[1])<3)return Promise.resolve();
       return this.walkTo(x,y,{ms:Math.min(520,Math.max(260,Math.hypot(x-this._pos[0],y-this._pos[1])))})}
-    home(){clearTimeout(this._homeT);clearInterval(this._trkT);this._perched=null;if(!this._float||!this._m)return Promise.resolve();this._m.unpoint();
+    // stop any peek in progress and put everything it changed back
+    _endPeek(){if(!this._peekEl)return;cancelAnimationFrame(this._clipRaf);const g=this._m&&this._m.rig,cv=this.shadowRoot.querySelector('canvas[role=img]'),bub=this.shadowRoot.querySelector('.bubble');
+      if(cv)cv.style.clipPath='';if(bub)bub.style.marginBottom='';if(g){g.sill=0;g.leanX=null;g.leanMaxW=0;g._peer=null;if(g.sideT)g.sideT.t=0}this._peekEl=null;this.style.opacity='';this.style.transition=''}
+    home(){clearTimeout(this._homeT);this._endPeek();clearInterval(this._trkT);this._perched=null;if(!this._float||!this._m)return Promise.resolve();this._m.unpoint();
       if(!this._anchor&&this._abs){const p=this._pos;if(p[1]>innerHeight||p[1]<-this._size()[1])this._setAbs(false)}
       const k=this._kbSpot&&this._kbSpot();
       if(k){if(this._abs)this._setAbs(false);return this.walkTo(k[0],k[1],{ms:360})}
@@ -1308,6 +1440,59 @@ var paintedEngine=PipPaintedEngine();
     setState(s){this._m&&this._m.setState(s)} react(s,ms){this._m&&this._m.react(s,ms)} say(t,o){this._m&&this._m.say(t,o)}
     cover(on,peek){this._m&&this._m.cover(on,peek)} lookAt(x,y){this._m&&this._m.lookAt(x,y)} watch(input){this._m&&this._m.watch(input);return this}
     point(el,text){return this.goTo(el,{text})}
+    // Pose-pack moments. Each needs its painted pose (every new mascot gets the pack); without it they fall back to something simpler.
+    sign(text,ms=3400){const g=this._m&&this._m.rig,PR=g&&g.poseRoles||{};if(!g||!PR.sign||!g.poses||!g.poses[PR.sign]){this.say(text);return 0}
+      g.signText=String(text||'').slice(0,60);clearTimeout(this._signT);this._signT=setTimeout(()=>{g.signText=null},ms+300);return g.pose(PR.sign,ms)}
+    thumbsUp(text){this.react('ok',2200);if(text)this.say(text)}
+    sit(el,{ms=7000,text}={}){return this._onEdge(el,'sit',ms,text)}
+    hang(el,{ms=4200,text}={}){return this._onEdge(el,'hang',ms,text)}
+    async _onEdge(el,role,ms,text){const g=this._m&&this._m.rig,PR=g&&g.poseRoles||{},name=PR[role];el=typeof el==='string'?document.querySelector(el):el;
+      if(!g||!name||!g.poses||!g.poses[name]||!this._float||!el||this._hiddenByUser)return 0;
+      const cv=this.shadowRoot.querySelector('canvas[role=img]'),pr=g.poseRect(name);if(!pr||!cv)return 0;
+      if(!this._anchor)this._setAbs(true);clearTimeout(this._homeT);
+      const hr=this.getBoundingClientRect(),cr=cv.getBoundingClientRect(),offX=cr.left-hr.left,offY=cr.top-hr.top,r=el.getBoundingClientRect();
+      // sit: the seat (about two thirds down the pose) on the top edge; hang: the hands (the top of the pose) on the top edge
+      const ay=role==='sit'?pr.y+pr.h*.6:pr.y+pr.h*.03,cx=clamp(r.left+r.width*.74,pr.w/2+6,innerWidth-pr.w/2-6);
+      const x=cx-(offX+pr.x+pr.w/2),y=r.top-(offY+ay);this._perched=el;
+      await this.walkTo(x,y,{ms:520});
+      const d=g.pose(name,ms);if(text)this.say(text);this._homeT=setTimeout(()=>{if(this._perched===el)this.home()},ms+200);return d}
+    // Stand just above something and point down at it (the point-down pose, if painted)
+    async pointDown(el,{text,ms=2600}={}){const g=this._m&&(this._m.rig||this._m);el=typeof el==='string'?document.querySelector(el):el;if(!this._float||!el||!g||this._hiddenByUser)return 0;
+      if(!this._anchor)this._setAbs(true);clearTimeout(this._homeT);const [w,h]=this._size(),r=el.getBoundingClientRect();this._perched=el;
+      await this.walkTo(clamp(r.left+r.width/2-w/2,4,innerWidth-w-4),r.top-h*1.02,{ms:520});
+      const p=()=>{const q=el.getBoundingClientRect();g.point&&g.point(q.left+q.width/2,q.top+q.height*.6)};p();const iv=setInterval(p,400);if(text)this.say(text);
+      this._homeT=setTimeout(()=>{clearInterval(iv);if(this._perched===el)this.home()},ms);return ms}
+    // Peek out from behind an element: over its top edge, or around its left or right side. The element covers the mascot's hidden part.
+    async peekFrom(el,{side='top',text,ms=3400}={}){const RM_OK=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;const g=this._m&&this._m.rig;el=typeof el==='string'?document.querySelector(el):el;
+      if(!this._float||!g||!el||this._hiddenByUser||this._peekEl)return 0;const cv=this.shadowRoot.querySelector('canvas[role=img]'),f=g.faceRect&&g.faceRect();if(!f||!cv)return 0;
+      if(!this._anchor)this._setAbs(false);clearTimeout(this._homeT);clearInterval(this._trkT);this._perched=null;this._peekEl=el;
+      const fade=v=>new Promise(r=>{this.style.transition='opacity .22s ease';this.style.opacity=v;setTimeout(r,230)});
+      const hr=this.getBoundingClientRect(),cr=cv.getBoundingClientRect(),oX=cr.left-hr.left,oY=cr.top-hr.top,B=f.body,bx=oX+B.x+B.w/2,r0=el.getBoundingClientRect();
+      const R=side==='right',L=side==='left',top=!R&&!L;
+      // hidden spot (fully behind) and peeking spot, as the host's top-left in viewport coordinates
+      const tx=r=>clamp(r.left+r.width*.72,r.left+B.w*.55,r.right-B.w*.55),pos=r=>top?{hide:[(r.width<B.w*1.3?r.left+r.width/2:tx(r))-bx,r.top-(oY+B.y)+4],show:[(r.width<B.w*1.3?r.left+r.width/2:tx(r))-bx,r.top-(oY+f.y+f.h*.78)]}
+        :{hide:[(R?r.right-B.w*.62:r.left+B.w*.62)-bx,Math.min(r.bottom,innerHeight)-(oY+B.y+B.h)-6],show:[(R?r.right-B.w*.18:r.left+B.w*.18)-bx,Math.min(r.bottom,innerHeight)-(oY+B.y+B.h)-6]};
+      // the element's real outline (rotation and rounded corners included), as path points relative to the canvas
+      const outline=(q,extendDown)=>{const r=el.getBoundingClientRect(),cs=getComputedStyle(el),w=el.offsetWidth||r.width,h=el.offsetHeight||r.height,m=cs.transform&&cs.transform!=='none'?new DOMMatrix(cs.transform):new DOMMatrix();
+        const cx=r.left+r.width/2-q.left,cy=r.top+r.height/2-q.top,rr=extendDown?0:Math.min(parseFloat(cs.borderTopLeftRadius)||0,w/2,h/2),pts=[],H=extendDown?h/2+4000:h/2,W=w/2-.5,Hi=H-.5;
+        const corner=(ax,ay,a0)=>{const n=rr>1?6:0;for(let i=0;i<=n;i++){const a=a0+i/(n||1)*Math.PI/2;pts.push([ax+Math.cos(a)*rr,ay+Math.sin(a)*rr])}};
+        corner(W-rr,-(h/2-.5)+rr,-Math.PI/2);if(extendDown){const T=-(h/2-.5)+rr;pts.push([W+4000,T],[W+4000,Hi],[-W-4000,Hi],[-W-4000,T])}else{corner(W-rr,Hi-rr,0);corner(-W+rr,Hi-rr,Math.PI/2)}corner(-W+rr,-(h/2-.5)+rr,Math.PI);
+        return pts.map(([x,y])=>[cx+m.a*x+m.c*y,cy+m.b*x+m.d*y])};
+      const clip=()=>{if(!this._peekEl)return;const q=cv.getBoundingClientRect();
+        // the element hides the mascot behind it; for a top peek, everything below its top edge stays hidden
+        const P=outline(q,top).map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');cv.style.clipPath=`path(evenodd,"M-4000 -4000H4000V4000H-4000Z ${P}Z")`;this._clipRaf=requestAnimationFrame(clip)};
+      if(top&&g.leanImg&&g.peer&&RM_OK()){
+        // hands on the edge: stand hidden behind it, then pop up leaning over it (the lean-out pose)
+        const edge=()=>{const q=cv.getBoundingClientRect(),r=el.getBoundingClientRect();g.sill=r.top-q.top;g.leanX=clamp(r.left+r.width/2,r.left+40,r.right-40)-q.left;g.leanMaxW=Math.min(r.width*.8,q.width*.94);this._clipRaf=requestAnimationFrame(edge)};
+        const lx=clamp(r0.left+r0.width/2,r0.left+40,r0.right-40);await fade(0);this._setPos(lx-(oX+cr.width/2),r0.top+12-(oY+cr.height));edge();g.peer(ms);await new Promise(r=>setTimeout(r,260));this.style.opacity='';const bub=this.shadowRoot.querySelector('.bubble');
+        // lift the speech bubble above the leaning head
+        if(text)setTimeout(()=>{if(bub&&g.leanBox){const hr2=this.getBoundingClientRect(),leanTop=cv.getBoundingClientRect().top+g.leanBox.top;bub.style.marginBottom=Math.max(0,(hr2.top+hr2.height*.04)-(leanTop-8))+'px'}this.say(text)},520);
+        this._homeT=setTimeout(async()=>{await fade(0);this._endPeek();this.style.transition='opacity .22s ease';this.style.opacity='0';await this.home();this.style.opacity='';setTimeout(()=>{this.style.transition=''},260)},ms+1100);return ms}
+      await fade(0);let p=pos(r0);this._setPos(...p.hide);clip();this.style.opacity='';await new Promise(r=>setTimeout(r,60));
+      p=pos(el.getBoundingClientRect());await this.walkTo(...p.show,{ms:top?520:640,hops:false});if(g.sideT)g.sideT.t=R?12:L?-12:0;
+      g.lookAt&&g.lookAt(top?innerWidth/2:(R?innerWidth:0),top?r0.top+120:r0.top+r0.height/2);if(text)this.say(text);
+      this._homeT=setTimeout(async()=>{if(g.sideT)g.sideT.t=0;const p2=pos(el.getBoundingClientRect());await this.walkTo(...p2.hide,{ms:420,hops:false});await fade(0);
+        this._endPeek();this.style.transition='opacity .22s ease';this.style.opacity='0';await this.home();this.style.opacity='';setTimeout(()=>{this.style.transition=''},260)},ms);return ms}
     // Walk people through a screen: [{target:'#plan', text:'Pick a plan'}, …]. Pip points at each, then heads home.
     async tour(steps,{done}={}){const id=this._tour=(this._tour||0)+1;this._touring=true;
       try{for(const s of steps||[]){if(id!==this._tour||!this._m||this._hiddenByUser)return;const el=typeof s.target==='string'?document.querySelector(s.target):s.target;if(!el)continue;
@@ -1710,6 +1895,7 @@ var paintedEngine=PipPaintedEngine();
     if (!target) { target = document.createElement('div'); target.setAttribute('aria-hidden', 'true');
       target.style.cssText = 'position:fixed;pointer-events:none;visibility:hidden;margin:0'; document.body.appendChild(target); }
     target.style.left = r.x + 'px'; target.style.top = r.y + 'px'; target.style.width = Math.max(1, r.w) + 'px'; target.style.height = Math.max(1, r.h) + 'px';
+    target.style.borderRadius = (r.radius || 0) + 'px';
     return target;
   }
   // Tell native where the mascot is, so only taps on the mascot reach it and the app stays usable underneath
@@ -1779,6 +1965,12 @@ var paintedEngine=PipPaintedEngine();
     typing: function (x, y) { if (!el || !el._m) return; if (x != null) el.lookAt(x, y); if (el._m.bump) el._m.bump(); },
     goTo: function (r, opts) { if (el && el.goTo) return el.goTo(stand(r), opts || {}); },
     home: function () { if (el && el.home) el.home(); },
+    // pose pack moments
+    sign: function (t, ms) { if (el && el.sign) el.sign(t, ms || 3400); },
+    thumbsUp: function (t) { if (el && el.thumbsUp) el.thumbsUp(t || ''); },
+    sit: function (r, opts) { if (el && el.sit) el.sit(stand(r), opts || {}); },
+    pointDown: function (r, opts) { if (el && el.pointDown) el.pointDown(stand(r), opts || {}); },
+    peekFrom: function (r, opts) { if (el && el.peekFrom) el.peekFrom(stand(r), opts || {}); },
     tour: function (steps, done) {
       if (!el || !el.tour) return;
       var list = (steps || []).map(function (s) {

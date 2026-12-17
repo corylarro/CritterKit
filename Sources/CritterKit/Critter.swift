@@ -91,6 +91,46 @@ public enum Critter {
         go(to: target, sit: true, mood: .success, say: text)
     }
 
+    // MARK: - Pose pack
+    // Every new mascot gets these poses painted for free. Without them, each call falls back to something simpler.
+
+    /// Hold up a sign with your text written on it, like `Critter.sign("Saved!")`. Short words read best.
+    public static func sign(_ text: String, for seconds: TimeInterval = 3.4) { call("sign", text, Int(seconds * 1000)) }
+
+    /// A thumbs up, with an optional line.
+    public static func thumbsUp(say text: String? = nil) { call("thumbsUp", text ?? "") }
+
+    /// Where to peek out from behind something.
+    public enum PeekSide: String { case top, left, right }
+
+    /// Hop onto a SwiftUI view marked with `.critterTarget("id")` and sit on its top edge, legs hanging over.
+    public static func sit(on target: String, say text: String? = nil) { edge("sit", target, text, [:]) }
+    public static func sit(on view: UIView, say text: String? = nil) { edge("sit", screenRect(of: view), text, [:]) }
+
+    /// Stand just above a target and point down at it.
+    public static func pointDown(at target: String, say text: String? = nil) { edge("pointDown", target, text, [:]) }
+    public static func pointDown(at view: UIView, say text: String? = nil) { edge("pointDown", screenRect(of: view), text, [:]) }
+
+    /// Hide behind a target and peek out: over its top edge with both hands on it, or around its left or right side.
+    /// Pass the view's corner radius so the edge lines up exactly.
+    public static func peek(from target: String, side: PeekSide = .top, cornerRadius: CGFloat = 0, say text: String? = nil) {
+        edge("peekFrom", target, text, ["side": side.rawValue], radius: cornerRadius)
+    }
+    public static func peek(from view: UIView, side: PeekSide = .top, say text: String? = nil) {
+        edge("peekFrom", screenRect(of: view), text, ["side": side.rawValue], radius: view.layer.cornerRadius)
+    }
+
+    private static func edge(_ fn: String, _ target: String, _ text: String?, _ extra: [String: Any], radius: CGFloat = 0) {
+        guard let rect = CritterTargets.frames[target] else { if let text { say(text) }; return }
+        edge(fn, rect, text, extra, radius: radius)
+    }
+    private static func edge(_ fn: String, _ rect: CGRect, _ text: String?, _ extra: [String: Any], radius: CGFloat = 0) {
+        let r: [String: Any] = ["x": Double(rect.minX), "y": Double(rect.minY), "w": Double(rect.width), "h": Double(rect.height), "radius": Double(radius)]
+        var options = extra
+        if let text { options["text"] = text }
+        call(fn, r, options)
+    }
+
     /// Ready-made moments for the things that matter in an app.
     ///
     ///     Critter.moment(.firstPurchase)
