@@ -104,6 +104,22 @@ final class CritterFaceWebView: WKWebView, WKNavigationDelegate {
     }
 
     var usesAppMascot = false
+    private var shown = false
+
+    /// Fades in once the mascot is drawn, instead of popping in after a blank moment.
+    func mascotReady() {
+        guard !shown else { return }
+        shown = true
+        UIView.animate(withDuration: 0.35, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            self.alpha = 1
+        }
+    }
+
+    func prepareToAppear() {
+        alpha = 0
+        // If it never reports ready (offline, no painted mascot), show what's there anyway
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.mascotReady() }
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
@@ -142,7 +158,11 @@ struct CritterFaceWeb: UIViewRepresentable {
     func makeUIView(context: Context) -> CritterFaceWebView {
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
+        let relay = CritterFaceMessages()
+        cfg.userContentController.add(relay, name: "pip")
         let web = CritterFaceWebView(frame: .zero, configuration: cfg)
+        relay.web = web
+        web.prepareToAppear()
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
@@ -163,9 +183,12 @@ struct CritterFaceWeb: UIViewRepresentable {
     }
 
     func updateUIView(_ web: CritterFaceWebView, context: Context) {
-        let before = web.initConfig as NSDictionary
+        let before = web.initConfig
         configure(web)
-        if before != web.initConfig as NSDictionary { web.sendInit() }
+        // Small height changes during layout animations aren't worth setting the mascot up again
+        var a = before, b = web.initConfig
+        let h0 = (a.removeValue(forKey: "height") as? Double) ?? 0, h1 = (b.removeValue(forKey: "height") as? Double) ?? 0
+        if (a as NSDictionary) != (b as NSDictionary) || abs(h0 - h1) > 2 { web.sendInit() } else { web.initConfig["height"] = h0 }
         if controller?.web !== web { controller?.attached(web) }
     }
 
@@ -175,5 +198,16 @@ struct CritterFaceWeb: UIViewRepresentable {
         var c: [String: Any] = ["framing": framing.rawValue, "peer": leansOut, "height": Double(frameHeight), "sleepAfter": 0]
         if let id = mascotID ?? (web.initConfig["mascot"] as? String) { c["mascot"] = id }
         web.initConfig = c
+    }
+}
+
+/// Passes the face's page messages to its web view without keeping it alive.
+final class CritterFaceMessages: NSObject, WKScriptMessageHandler {
+    weak var web: CritterFaceWebView?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any], let type = m["type"] as? String else { return }
+        let target = web
+        if type == "ready" || type == "error" { Task { @MainActor in target?.mascotReady() } }
     }
 }

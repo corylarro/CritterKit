@@ -65,7 +65,7 @@ public enum Critter {
     }
 
     /// Walk back to its corner (or onto the keyboard, if it's open).
-    public static func home() { call("home") }
+    public static func home() { CritterTargets.active = nil; call("home") }
     public static func hide() { call("hide") }
     public static func show() { call("show") }
 
@@ -123,8 +123,10 @@ public enum Critter {
     private static func edge(_ fn: String, _ target: String, _ text: String?, _ extra: [String: Any], radius: CGFloat = 0) {
         guard let rect = CritterTargets.frames[target] else { if let text { say(text) }; return }
         edge(fn, rect, text, extra, radius: radius)
+        CritterTargets.active = target
     }
     private static func edge(_ fn: String, _ rect: CGRect, _ text: String?, _ extra: [String: Any], radius: CGFloat = 0) {
+        CritterTargets.active = nil
         let r: [String: Any] = ["x": Double(rect.minX), "y": Double(rect.minY), "w": Double(rect.width), "h": Double(rect.height), "radius": Double(radius)]
         var options = extra
         if let text { options["text"] = text }
